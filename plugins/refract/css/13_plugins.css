@@ -4493,3 +4493,61 @@ body.stash-liquid-glass .performer-card .card-section.refract-chin-with-rank > .
 body.stash-liquid-glass .performer-card .card-section.refract-chin-with-rank h5.card-section-title {
     margin-right: 3.4rem !important;
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   IMAGE CROPPERS ON STASH'S PERFORMER HEADER
+   Stash Performer Image Cropper (and its forks) append a button row to
+   `.detail-header-image` and open Cropper.js on Stash's own <img>. On this
+   header that <img> is invisible: the photo stage (`.refract-pp`, z 3) sits
+   over it, and in the card layout the host is the card, with the name
+   banner, the tier ribbon and the chin (z 6) drawn over the picture. So
+   the crop box opened UNDER the stage, where it could not be seen or
+   dragged, and in the card layout the button row sat under the chin.
+
+   Two rules, neither naming a plugin:
+   1. While a Cropper.js box is open in the host, everything Refract draws
+      over the photo steps aside, so the crop box is what is on top. That
+      includes the edit form's own crop guide, whose side bands and dashed
+      lines otherwise sit over the cropper on any image that is not 2:3.
+      It comes back when the cropper is destroyed (OK or Cancel).
+   2. Anything else appended to the host paints above the card's chrome.
+      The host is a flex box, so its in-flow children take z-index with no
+      change of position, and a plugin's own absolute badge keeps its
+      placement.
+   Reached from Refract's own performer page through Edit, which hands the
+   page to Stash's header for the length of the form.
+   ═══════════════════════════════════════════════════════════════════ */
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > :is(.refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label, .refract-pe-crop) {
+    display: none !important;
+}
+body.stash-liquid-glass .detail-header-image.refract-pp-host > :not(.btn-link, .refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label) {
+    z-index: 7;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   PERFORMERS TOOLKIT IN THE OWNED PERFORMER PAGE'S PLUGIN HEAD
+   The owned page carries an empty `.performer-head` with the name in a
+   hidden h2 (`.refract-pr-plugin-head`, pages/src/performer/Band.tsx),
+   and the toolkit draws its line under the name and its at-a-glance row
+   into it. Everything it draws there stays as the toolkit draws it but
+   one thing, on phones.
+
+   Under 576px the toolkit folds the performer's facts into one line
+   ("Blonde · Blue · United States · 36  More") because Stash's header
+   lists them at length and the fold stands in for that list. Here the
+   list is Refract's read-out, drawn in full a few rows lower, so the
+   fold repeated it word for word. It is hidden in this box only; on
+   Stash's own header it is untouched.
+
+   The fold was also the toolkit's way to the at-a-glance tiles past the
+   third, which it hides on phones until the fold is opened. With the
+   fold gone those tiles are shown, so nothing the toolkit offers here
+   becomes unreachable. The id in the selector is what outranks the
+   toolkit's own rule, which it has to tie on everything else.
+   ═══════════════════════════════════════════════════════════════════ */
+body.stash-liquid-glass .refract-pr-plugin-head .pt-pfold {
+    display: none !important;
+}
+body.stash-liquid-glass #performer-page .refract-pr-plugin-head[data-pt-tidy]:not([data-pt-facts]) .pt-glance .pt-gl:nth-child(n+4) {
+    display: inline-flex;
+}
