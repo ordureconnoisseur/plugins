@@ -19,6 +19,22 @@
         }
     } catch (e) { /* ignore */ }
 
+    /* Refract's own top bar (topbar/dist/refract-topbar.js) loads after
+       this file. Until it has drawn itself, Stash's bar keeps its frame but
+       not its buttons, so they do not flash up for a moment and vanish.
+       The bar clears this the moment it has drawn, or decides not to; the
+       timer is only for a bar that never loads. */
+    (function topBarPending() {
+        try {
+            if (localStorage.getItem("refract.ownTopBar") === "0") { return; }
+            if (window.innerWidth <= 900 || !document.documentElement) { return; }
+            document.documentElement.classList.add("refract-tb-pending");
+            setTimeout(function () {
+                document.documentElement.classList.remove("refract-tb-pending");
+            }, 4000);
+        } catch (e) { /* ignore */ }
+    })();
+
     /* ── Early nav-order injection ───────────────────────────────────────
        Writes saved order as CSS rules into <head> immediately on script
        execution - before React paints the nav - so items never appear in
@@ -1013,6 +1029,21 @@
             var sceneMetaState = R.useState(!isSceneMetaHidden());
             var sceneMetaOn = sceneMetaState[0];
             var setSceneMetaOn = sceneMetaState[1];
+            var ascHistoryState = R.useState(!isAscensionHistoryHidden());
+            var ascHistoryOn = ascHistoryState[0];
+            var setAscHistoryOn = ascHistoryState[1];
+            /* Ascension's history left behind by a disabled or removed
+               Ascension: the other reason to offer its switch (below). */
+            var ascDataState = R.useState(refractAscDataAnswer === true);
+            var ascDataStored = ascDataState[0];
+            R.useEffect(function () {
+                if (ascDataStored || refractAscensionPresent()) { return undefined; }
+                var live = true;
+                refractAscensionDataStored().then(function (yes) {
+                    if (live && yes) { ascDataState[1](true); }
+                });
+                return function () { live = false; };
+            }, []);
             var helpButtonState = R.useState(isHelpButtonVisible());
             var helpButtonOn = helpButtonState[0];
             var setHelpButtonOn = helpButtonState[1];
@@ -1042,6 +1073,9 @@
             var ownTaggerState = R.useState(isOwnTagger());
             var ownTaggerOn = ownTaggerState[0];
             var setOwnTaggerOn = ownTaggerState[1];
+            var ownTopBarState = R.useState(refractOwnedSurfaceOn(OWN_TOP_BAR_KEY));
+            var ownTopBarOn = ownTopBarState[0];
+            var setOwnTopBarOn = ownTopBarState[1];
             /* The create page mounts through a side door (Stash's ImageInput)
                that no Stash release promises to keep. The refract-create
                bundle records here when Stash's create form stood alone,
@@ -1641,6 +1675,17 @@
                 setSceneMetaOn(next);
             }
 
+            /* Same inverse key as the scene metadata switch above. The body
+               class takes the restyled page at once; the owned page reads
+               the key when it next draws the band. */
+            function toggleAscensionHistory() {
+                var next = !ascHistoryOn;
+                try { localStorage.setItem(HIDE_ASCENSION_HISTORY_KEY, next ? "0" : "1"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                applyAscensionHistoryHiddenClass(!next);
+                setAscHistoryOn(next);
+            }
+
             function toggleHelpButton() {
                 var next = !helpButtonOn;
                 try { localStorage.setItem(HELP_BUTTON_STORAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
@@ -1717,6 +1762,16 @@
                 try { localStorage.setItem(OWN_TAGGER_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnTaggerOn(next);
+            }
+
+            /* Takes effect at once: the bar listens for refract:topbar and
+               mounts or steps aside, giving Stash's bar back. */
+            function toggleOwnTopBar() {
+                var next = !ownTopBarOn;
+                try { localStorage.setItem(OWN_TOP_BAR_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnTopBarOn(next);
+                refractTopBarChanged();
             }
 
 
@@ -3116,6 +3171,22 @@
                     checked: sceneMetaOn,
                     onChange: toggleSceneMeta
                 }),
+                /* The same kind of switch as Scene metadata, one page along:
+                   how much of the record the performer page carries. Offered
+                   where Ascension is installed, which its navbar button or its
+                   rank badge on a card says; where any performer still holds
+                   its history after Ascension was disabled or removed, because
+                   Stash then shows those fields as raw JSON and this switch is
+                   the way to put them away; and always while the history is
+                   hidden, so the way back can never be the row that vanished. */
+                (ascHistoryOn && !refractAscensionPresent() && !ascDataStored) ? null : refractSettingRow(R, {
+                    rowId: "plugin-refract-ascension-history",
+                    toggleId: "refract-ascension-history-toggle",
+                    label: "Ascension match history",
+                    help: "Show the Match History and Past Matchups that the Ascension plugin adds to a performer page. On by default, the way Ascension draws them; off gives the page that room back. Ascension keeps recording matches either way, and the rank stays on the page and on the cards.",
+                    checked: ascHistoryOn,
+                    onChange: toggleAscensionHistory
+                }),
                 /* Until 2026-11 this row was planted by hand into Stash's
                    Menu items group, next to the toggles it resembles, and
                    on a Stash in another language (where that heading could
@@ -3453,6 +3524,14 @@
                         R.createElement("div", { className: "refract-preview-band" },
                             "Pages Refract draws itself"),
                         refractSettingRow(R, {
+                            rowId: "plugin-refract-own-top-bar",
+                            toggleId: "refract-own-top-bar-toggle",
+                            label: "Top bar",
+                            help: "Refract draws the bar along the top itself and copies in every button your plugins add to Stash's, all one size and one style. Drag a button to move it; drag it past the line to tuck it away behind the arrow, or right-click it. Off gives you Stash's own bar back, restyled as before. Computers only: phones keep the dock.",
+                            checked: ownTopBarOn,
+                            onChange: toggleOwnTopBar
+                        }),
+                        refractSettingRow(R, {
                             rowId: "plugin-refract-own-scene-page",
                             toggleId: "refract-own-scene-page-toggle",
                             label: "Scene page",
@@ -3482,7 +3561,7 @@
                             label: "New performer page",
                             help: createDoorShut
                                 ? "Your Stash did not hand the page for adding a performer over the last time you opened it, so Stash's own form was left as it is. Refract checks again every time you add a performer, and this switch comes back by itself when the page does."
-                                : "Refract draws the page for adding a performer instead of Stash's form: it searches your stash-box as you type, shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
+                                : "Refract draws the page for adding a performer instead of Stash's form: type a name and press Enter to search your stash-box, and it shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says as you type when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
                             checked: ownCreatePageOn,
                             onChange: toggleOwnCreatePage,
                             disabled: createDoorShut,
@@ -4229,6 +4308,15 @@
        how one person's layout became everybody's. Opt-in HIDE, so the
        default is Stash's own behaviour. */
     var HIDE_SCENE_META_KEY = "refract.hideSceneMeta";
+    /* Performer page: the Match History and Past Matchups that Ascension
+       writes into the performer's custom fields (`hotornot_stats` and
+       `performer_record`). Ascension has no switch of its own for them and
+       force-opens the panel they sit in, so on a phone they took about 400px of
+       the band with no way to fold them (forum #233). Opt-in HIDE, so the
+       default is what Ascension draws. The owned page reads the key on
+       every render and leaves the two fields out; the restyled page hides
+       them by the body class. */
+    var HIDE_ASCENSION_HISTORY_KEY = "refract.hideAscensionHistory";
     /* Performer page: render Refract's own React component through Stash's
        PerformerPage override instead of restyling Stash's DOM. The page
        itself lives in the separate refract-pages bundle, which reads this
@@ -4290,6 +4378,18 @@
        this key on every render, refract.js only owns the switch and the
        sync. On by default. */
     var OWN_TAGGER_KEY = "refract.ownTagger";
+    /* Refract's own desktop top bar, drawn by the refract-topbar bundle
+       over Stash's (which stays mounted, hidden, for plugins to keep adding
+       to). On by default; off brings Stash's bar back. The bar's layout
+       (order, the line, the open state) is one setting beside it, synced
+       like the phone dock's. */
+    var OWN_TOP_BAR_KEY = "refract.ownTopBar";
+    var TOP_BAR_STATE_KEY = "refract.topBar";
+    /* Tell the bar its switch or its layout changed (the switch, the boot
+       pull of the server copy). */
+    function refractTopBarChanged() {
+        try { window.dispatchEvent(new CustomEvent("refract:topbar")); } catch (e) { /* ignore */ }
+    }
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4893,16 +4993,16 @@
     function frontPillClass(key) {
         return key === "o" ? "stash-perf-ocount" : ("stash-perf-" + key);
     }
-    /* The four count glyphs come from the dock's set rather than from
-       four new drawings, so the pill wears the same mark the navigation
-       and the card popovers already use for that noun (6.12: one family,
-       and the same object gets the same glyph wherever it appears). */
+    /* The four count glyphs come from the card count set rather than from
+       four new drawings, so the pill wears the same mark the card
+       popovers already use for that noun (6.12: one family, and the same
+       object gets the same glyph wherever it appears on a card). */
     function frontStatIcon(name) {
         if (name === "CAKE") { return CAKE_SVG; }
-        if (name === "IMAGES") { return MOBILE_NAV_ICONS.images; }
-        if (name === "GALLERIES") { return MOBILE_NAV_ICONS.galleries; }
-        if (name === "GROUPS") { return MOBILE_NAV_ICONS.movies; }
-        if (name === "TAGS") { return MOBILE_NAV_ICONS.tags; }
+        if (name === "IMAGES") { return CARD_COUNT_ICONS.images; }
+        if (name === "GALLERIES") { return CARD_COUNT_ICONS.galleries; }
+        if (name === "GROUPS") { return CARD_COUNT_ICONS.movies; }
+        if (name === "TAGS") { return CARD_COUNT_ICONS.tags; }
         return backStatIcon(name);
     }
     function backStatIcon(name) {
@@ -5366,6 +5466,7 @@
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY, SHOW_FILTER_TAGS_KEY,
         DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
+        HIDE_ASCENSION_HISTORY_KEY,
         OWN_PERFORMER_PAGE_KEY,
         OWN_SCENE_PAGE_KEY,
         OWN_TAG_PAGE_KEY,
@@ -5376,7 +5477,9 @@
         WEBGL_SCENE_GRID_KEY,
         OWN_STUDIO_PAGE_KEY,
         OWN_CREATE_PAGE_KEY,
-        OWN_TAGGER_KEY
+        OWN_TAGGER_KEY,
+        OWN_TOP_BAR_KEY,
+        TOP_BAR_STATE_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS)
         /* Once each. COUNTRY_MODE_KEY is in both lists, and the boot pull
            read its own write on the second pass as an edit made mid-pull,
@@ -6304,6 +6407,18 @@
     }
     refractInit(function () { applySceneMetaHiddenClass(isSceneMetaHidden()); });
 
+    /* Ascension's match history on the performer page. Unset means shown,
+       because Ascension shows it; the key only records a decision to hide. */
+    function isAscensionHistoryHidden() {
+        try { return localStorage.getItem(HIDE_ASCENSION_HISTORY_KEY) === "1"; }
+        catch (e) { return false; }
+    }
+    function applyAscensionHistoryHiddenClass(on) {
+        if (!document.body) { return; }
+        setClassIfChanged(document.body, "refract-hide-ascension-history", !!on);
+    }
+    refractInit(function () { applyAscensionHistoryHiddenClass(isAscensionHistoryHidden()); });
+
     /* Scene card style. "refract" (default) = tidier minimal layout -
        description block hidden so the grid stays consistent across
        scenes with and without descriptions. "classic" = Stash's
@@ -6603,10 +6718,12 @@
             applyFavHeartsClass(isFavHeartsOn());
             applyCenterControlsHiddenClass(isCenterControlsHidden());
             applyFilterTagsShownClass(isFilterTagsShown());
+            applyAscensionHistoryHiddenClass(isAscensionHistoryHidden());
             applyCardElemClasses();
             applyCardSideClasses();
             applyCardStyleClass(getStoredCardStyle());
             applyCardModeClasses();
+            refractTopBarChanged();
         } catch (e) { /* ignore */ }
     }
 
@@ -6873,7 +6990,7 @@
                 var logo = document.createElement("span");
                 logo.className = "refract-custom-logo";
                 logo.dataset.src = logoUrl;
-                var maskUrl = 'url("' + logoUrl.replace(/"/g, '\\"') + '")';
+                var maskUrl = refractCssBgUrl(logoUrl);
                 logo.style.maskImage = maskUrl;
                 logo.style.webkitMaskImage = maskUrl;
                 btn.appendChild(logo);
@@ -7242,8 +7359,38 @@
         { href: "/settings",       label: "Settings",   icon: "settings" }
     ];
 
+    /* Refract's icon set (refract-notes/icons, approved 2026-12-03): one
+       1.75 line on a 24 grid, drawn inside a 2.5 inset, round caps and
+       joins, no fills, sized by font-size (1em) wherever it lands. The
+       phone dock, the More sheet, the dock customiser, Stash's own bar
+       while Refract's bar is off (refractApplyNavIcons) and Refract's
+       desktop top bar (through __refractTopBarBridge) all draw from this
+       table. "new" and help have no route in MOBILE_NAV_ITEMS: they are
+       what the top bar draws for Stash's own New and Help buttons. The
+       set was read off the Multiview glyph (MVW_GLYPH24), which stays as
+       it is and is not part of this table. */
     var MOBILE_NAV_ICONS = {
-        home:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.2L12 3l9 7.2"/><path d="M5.6 9V20.6H18.4V9"/><path d="M9.9 20.6v-5.4h4.2v5.4z" fill="currentColor" stroke="none"/></svg>',
+        home:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.51 3.16A2.25 2.25 0 0 1 13.49 3.16L20.99 9.75A1.5 1.5 0 0 1 21.5 10.88L21.5 19A2.5 2.5 0 0 1 19 21.5L5 21.5A2.5 2.5 0 0 1 2.5 19L2.5 10.88A1.5 1.5 0 0 1 3.01 9.75ZM9.5 21.5v-5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5"/></svg>',
+        scenes:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="3.5"/><path d="M9.5 9.58A1.1 1.1 0 0 1 11.18 8.64L15.09 11.06A1.1 1.1 0 0 1 15.09 12.94L11.18 15.36A1.1 1.1 0 0 1 9.5 14.42Z"/></svg>',
+        images:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h12a3.5 3.5 0 0 1 3.5 3.5v12a3.5 3.5 0 0 1 -3.5 3.5h-12a3.5 3.5 0 0 1 -3.5 -3.5v-12a3.5 3.5 0 0 1 3.5 -3.5zM21.5 14l-2.91-2.91a2.25 2.25 0 0 0-3.18 0L5.11 21.39"/><circle cx="8.5" cy="8.5" r="1.75"/></svg>',
+        movies:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.75" cy="7.45" r="4.25"/><circle cx="17.25" cy="7.45" r="4.25"/><circle cx="12" cy="16.55" r="4.25"/></svg>',
+        galleries:  '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="15" height="15" rx="3"/><path d="M7 2.5h11a3.5 3.5 0 0 1 3.5 3.5v11"/></svg>',
+        markers:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9.5c0 4.3-4.2 8.7-6.2 11.3a1 1 0 0 1-1.6 0C9.2 18.2 5 13.8 5 9.5a7 7 0 0 1 14 0z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+        performers: '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6.75" r="4.25"/><path d="M10 14h4a6 6 0 0 1 6 6 1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20a6 6 0 0 1 6-6z"/></svg>',
+        studios:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3.5"/><circle cx="13.5" cy="7" r="2.5"/><rect x="2.5" y="11.5" width="13.5" height="10" rx="2.25"/><path d="M18 14.93A0.6 0.6 0 0 1 18.28 14.42L20.58 12.98A0.6 0.6 0 0 1 21.5 13.49L21.5 19.51A0.6 0.6 0 0 1 20.58 20.02L18.28 18.58A0.6 0.6 0 0 1 18 18.07Z"/></svg>',
+        tags:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.75A2.25 2.25 0 0 1 4.75 2.5h6.55a2.25 2.25 0 0 1 1.59.66l7.95 7.95a2.25 2.25 0 0 1 0 3.18l-6.55 6.55a2.25 2.25 0 0 1-3.18 0L3.16 12.89a2.25 2.25 0 0 1-.66-1.59z"/><circle cx="7.6" cy="7.6" r="1.5"/></svg>',
+        stats:      '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="11.5" width="5" height="10" rx="2"/><rect x="9.5" y="2.5" width="5" height="19" rx="2"/><rect x="16.5" y="7.5" width="5" height="14" rx="2"/></svg>',
+        settings:   '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 5.39A0.9 0.9 0 0 0 10.44 4.69L10.64 3.35A0.9 0.9 0 0 1 11.53 2.58L12.47 2.58A0.9 0.9 0 0 1 13.36 3.35L13.56 4.69A0.9 0.9 0 0 0 14.1 5.39L15.19 5.84A0.9 0.9 0 0 0 16.07 5.73L17.16 4.92A0.9 0.9 0 0 1 18.33 5.01L18.99 5.67A0.9 0.9 0 0 1 19.08 6.84L18.27 7.93A0.9 0.9 0 0 0 18.16 8.81L18.61 9.9A0.9 0.9 0 0 0 19.31 10.44L20.65 10.64A0.9 0.9 0 0 1 21.42 11.53L21.42 12.47A0.9 0.9 0 0 1 20.65 13.36L19.31 13.56A0.9 0.9 0 0 0 18.61 14.1L18.16 15.19A0.9 0.9 0 0 0 18.27 16.07L19.08 17.16A0.9 0.9 0 0 1 18.99 18.33L18.33 18.99A0.9 0.9 0 0 1 17.16 19.08L16.07 18.27A0.9 0.9 0 0 0 15.19 18.16L14.1 18.61A0.9 0.9 0 0 0 13.56 19.31L13.36 20.65A0.9 0.9 0 0 1 12.47 21.42L11.53 21.42A0.9 0.9 0 0 1 10.64 20.65L10.44 19.31A0.9 0.9 0 0 0 9.9 18.61L8.81 18.16A0.9 0.9 0 0 0 7.93 18.27L6.84 19.08A0.9 0.9 0 0 1 5.67 18.99L5.01 18.33A0.9 0.9 0 0 1 4.92 17.16L5.73 16.07A0.9 0.9 0 0 0 5.84 15.19L5.39 14.1A0.9 0.9 0 0 0 4.69 13.56L3.35 13.36A0.9 0.9 0 0 1 2.58 12.47L2.58 11.53A0.9 0.9 0 0 1 3.35 10.64L4.69 10.44A0.9 0.9 0 0 0 5.39 9.9L5.84 8.81A0.9 0.9 0 0 0 5.73 7.93L4.92 6.84A0.9 0.9 0 0 1 5.01 5.67L5.67 5.01A0.9 0.9 0 0 1 6.84 4.92L7.93 5.73A0.9 0.9 0 0 0 8.81 5.84Z"/><circle cx="12" cy="12" r="3"/></svg>',
+        "new":      '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5v15M4.5 12h15"/></svg>',
+        help:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.4a2.8 2.8 0 0 1 5.45.9c0 1.9-2.75 2.3-2.75 3.9"/><path d="M12 17.4h.01"/></svg>'
+    };
+
+    /* The count buttons on card footers (refractifyCardPopoverIcons) and
+       the performer card's count pills (frontStatIcon) keep the drawings
+       the library had before the icon set above: the set was approved
+       for navigation, and the cards were not part of that review. Point
+       these two readers back at MOBILE_NAV_ICONS to give cards the set. */
+    var CARD_COUNT_ICONS = {
         scenes:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z" fill="currentColor" stroke="none"/></svg>',
         images:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6" fill="currentColor" stroke="none"/><path d="M21 16l-5-5-9 9"/></svg>',
         movies:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="9" r="5"/><circle cx="15.5" cy="9" r="5"/><circle cx="12" cy="15.5" r="5"/></svg>',
@@ -7251,9 +7398,7 @@
         markers:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C8 2 5 5 5 9c0 5.5 7 13 7 13s7-7.5 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5" fill="currentColor" stroke="none"/></svg>',
         performers: '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
         studios:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="13" cy="6" r="3"/><rect x="2.5" y="9.5" width="15" height="9" rx="1.5"/><path d="M17.5 12.5L21.5 11L21.5 17L17.5 15.5Z"/></svg>',
-        tags:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor" stroke="none"/></svg>',
-        stats:      '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
-        settings:   '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>'
+        tags:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor" stroke="none"/></svg>'
     };
 
     /* Mobile bottom dock - iOS-style fixed pill bar with the essential
@@ -9146,7 +9291,8 @@
 
     /* Swap Stash's FontAwesome icons in the card-popover count buttons
        (performer / scene / tag / gallery / studio) for refract's own
-       navbar SVGs, so card footers match the nav. The FA <Icon> renders
+       line SVGs (CARD_COUNT_ICONS, the library's drawings from before the
+       navigation icon set). The FA <Icon> renders
        <svg data-icon="user|tag|play-circle|...">; we keep that element
        (don't replaceWith - that detaches React's fiber) and rewrite its
        viewBox + inner paths + stroke styling in place. Re-keying data-icon
@@ -9169,7 +9315,7 @@
     function refractifyCardPopoverIcons() {
         Object.keys(CARD_POPOVER_BTN_ICON).forEach(function (cls) {
             var key = CARD_POPOVER_BTN_ICON[cls];
-            var iconStr = MOBILE_NAV_ICONS[key];
+            var iconStr = CARD_COUNT_ICONS[key];
             if (!iconStr) { return; }
             var svgs = document.querySelectorAll(
                 ".card-popovers ." + cls + " svg:not([data-refract-pop])"
@@ -10074,7 +10220,7 @@
             }
             return false;
         }
-        var want = 'url("' + src.replace(/"/g, "%22") + '")';
+        var want = refractCssBgUrl(src);
         if (header.style.getPropertyValue("--refract-eh-img") !== want) {
             header.style.setProperty("--refract-eh-img", want);
         }
@@ -10638,9 +10784,6 @@
         } catch (e) { return null; }
     }
 
-    /* ALWAYS `partial`. `full` replaces the whole map, and other plugins keep
-       their own keys in there (hotornot_stats is already in this library), so a
-       full write would silently destroy another plugin's data. */
     /* Stash builds `paths.*` as absolute URLs from the REQUEST host, so an
        override saved while on localhost stores "http://localhost:9999/..." and
        then breaks for the same library reached over a domain or a tailnet.
@@ -10654,83 +10797,6 @@
         return u;
     }
 
-    function refractSetBackOverride(pid, val) {
-        /* Custom fields are a Stash 0.28 feature and there is no older
-           equivalent, so the per-performer override genuinely cannot be
-           saved on 0.26 or 0.27. If the read already told us the server has
-           no custom_fields, say what is wrong in plain words rather than
-           letting the toolbar report a GraphQL type name. */
-        if (REFRACT_PB_CF.narrow || REFRACT_FLIP_CF.narrow) {
-            return Promise.reject(new Error(
-                "This Stash has no custom fields, so a per-performer back image cannot be saved. " +
-                "Stash 0.28 or newer supports it; the global back-image rule works on every version."));
-        }
-        var m = "mutation RefractBackOverride($id: ID!, $cf: CustomFieldsInput!) {" +
-                "  performerUpdate(input: { id: $id, custom_fields: $cf }) { id }" +
-                "}";
-        var cf;
-        var raw = val ? JSON.stringify(val) : null;
-        if (raw !== null) {
-            var partial = {};
-            partial[BACK_OVERRIDE_FIELD] = raw;
-            cf = { partial: partial };
-        } else {
-            cf = { remove: [BACK_OVERRIDE_FIELD] };
-        }
-        return gqlWithVars(m, { id: String(pid), cf: cf }).then(function (res) {
-            /* gqlXhr rejects only when the server sent NO data at all. A
-               resolver that fails on a nullable mutation field answers
-               `{"data":{"performerUpdate":null},"errors":[...]}`, which has
-               data, so it resolved and the menu reported a save that had not
-               happened. The id coming back is the only thing that says the row
-               was written; anything else is a failure and says so. */
-            var out = res && res.data && res.data.performerUpdate;
-            if (!out || !out.id) {
-                throw new Error(
-                    (res && res.errors && res.errors.length && res.errors[0].message) ||
-                    "the server did not confirm the change");
-            }
-            refractSyncBackOverrideCache(pid, raw);
-            return res;
-        });
-    }
-
-    /* Stash's own copy of this performer. The write goes out on refract.js's
-       plain XHR, which Apollo knows nothing about, so Stash's cached
-       `Performer:<id>` kept the custom fields it was fetched with, and every
-       reader downstream of it went on painting the picture that had just been
-       replaced. Measured: choose a file on the owned performer page, close the
-       edit form, open "Show back photo", and the old back is still there.
-       `getClient` is Stash's own published door
-       (`PluginApi.utils.StashService`); a server without it leaves the cache
-       alone and the new picture appears on the next load, which is exactly
-       what happened before this. */
-    function refractSyncBackOverrideCache(pid, raw) {
-        try {
-            var svc = window.PluginApi && window.PluginApi.utils && window.PluginApi.utils.StashService;
-            var client = (svc && svc.getClient && svc.getClient()) || window.__APOLLO_CLIENT__;
-            if (!client || !client.cache || !client.cache.modify) { return; }
-            client.cache.modify({
-                id: client.cache.identify({ __typename: "Performer", id: String(pid) }),
-                fields: {
-                    /* Merged into whatever Apollo holds rather than replaced
-                       wholesale: other plugins keep their own keys in this map
-                       and a write that replaced it would drop them, which is
-                       the same fault `partial` exists to avoid on the server. */
-                    custom_fields: function (existing) {
-                        var next = {}, k;
-                        for (k in (existing || {})) {
-                            if (Object.prototype.hasOwnProperty.call(existing, k)) { next[k] = existing[k]; }
-                        }
-                        if (raw === null) { delete next[BACK_OVERRIDE_FIELD]; }
-                        else { next[BACK_OVERRIDE_FIELD] = raw; }
-                        return next;
-                    }
-                }
-            });
-        } catch (e) { /* the next load carries it either way */ }
-    }
-
     /* == The two photos on the performer page ==================================
        The header image is a PHOTO, not the card, so its other side is the
        other PHOTO -- the one this performer's card back will use -- not the
@@ -10741,17 +10807,11 @@
        faces. The back photo is what you are choosing here; the card is where
        it ends up.)
 
-       SETTING the back photo happens where Stash sets the front one: in the
-       edit toolbar. Stash's own "Set image…" is relabelled "Set image
-       (front)…" and an identical "Set image (back)…" sits beside it, with the
-       same kind of menu Stash's opens -- from this performer's scenes and
-       photos, from a file, from a URL, or back to the default. A control row
-       under the photo came before that; it was a second place to set images
-       on a page that already had one, and it looked like nothing else there.
-
-       Setting the FRONT is Stash's own button doing its own thing; Refract
-       touches nothing about the front image. Setting the BACK writes the
-       per-performer override into custom_fields; "Use default" clears it.
+       CHOOSING either picture happens in the card pictures tiles under the
+       card (see "Card pictures: the tiles under the card" below), which open
+       the same sheet as Refract's own performer page. The edit toolbar's
+       "Set image (back)…" and its picker came before that and are gone.
+       Stash's own "Set image…" is left as Stash renders it.
 
        Nothing React owns is moved. Stash's <img> stays where it is and is
        hidden; a stage the same size sits over it and holds a copy of the front
@@ -10762,7 +10822,7 @@
        a Stash older than 0.28 answered nothing here, so the photo flip on
        the performer page never appeared at all. It appears now, reading the
        global rule; only the per-performer override is genuinely unavailable
-       on those servers, and the toolbar says so when a write fails. */
+       on those servers, and the tiles say so. */
     var REFRACT_PB_CF = { narrow: false };
     function refractPbQueryText(full) {
         return 'query RefractPerformerBack($id: ID!) {' +
@@ -10792,7 +10852,7 @@
         if (refractOwnsPerformerPage()) { return; }
         var pid = refractPerformerIdFromUrl();
         var host = document.querySelector(".detail-header-image");
-        if (!pid || !host) { refractApplyBackToolbar(); return; }
+        if (!pid || !host) { return; }
         var img = host.querySelector("img.performer");
         /* The back only exists in the Refract performer layout, so in Classic
            the page keeps Stash's plain image and nothing is added. */
@@ -10803,11 +10863,10 @@
                 if (stale.parentNode) { stale.parentNode.removeChild(stale); }
             }
             host.classList.remove("refract-pp-host");
-            refractApplyBackToolbar();
             return;
         }
         var existing = host.querySelector(".refract-pp");
-        if (existing && existing.getAttribute("data-pid") === pid) { refractApplyBackToolbar(); return; }
+        if (existing && existing.getAttribute("data-pid") === pid) { return; }
         /* The old stage's ResizeObserver dies WITH the old stage. It used to
            survive: one orphaned observer per rebuild, each firing fit()
            against a detached node and pinning its closure. */
@@ -10861,9 +10920,11 @@
             var src = im.getAttribute("src") || "";
             if (src && src !== lastSrc) {
                 lastSrc = src;
-                frontCopy.style.backgroundImage = "url('" + src.replace(/'/g, "%27") + "')";
+                frontCopy.style.backgroundImage = refractCssBgUrl(src);
                 refractMarkDefaultFace(frontCopy, src);
+                if (frontCopy._rfxPicSig) { frontCopy._rfxPicSig = "?"; }
             }
+            refractPicStageFront(root);
             /* The anchor travels with the box: the front copy and the back
                read it from the stage. */
             refractPublishFaceAnchor(stage, im);
@@ -10892,13 +10953,10 @@
             var d = res && res.data;
             if (!d) { return; }
             refractRenderPageCard(root, host, img, pid, d);
-            refractApplyBackToolbar();
-        }).catch(function () { /* the flip stays; the toolbar button waits for data */ });
+        }).catch(function () { /* the flip stays and turns to the global rule's photo */ });
     }
 
     function refractRenderPageCard(root, host, img, pid, d) {
-        var perf = d.findPerformer || {};
-        var over = refractBackOverride(perf.custom_fields);
         var scenes = (d.findScenes && d.findScenes.scenes) || [];
         var images = (d.findImages && d.findImages.images) || [];
         var stage = root.querySelector(".refract-pp-stage");
@@ -10922,7 +10980,8 @@
                 stage.insertBefore(el, flipBtn);
             }
             var url = String(backPhotoUrl());
-            el.style.backgroundImage = "url('" + url.replace(/'/g, "%27") + "')";
+            el.style.backgroundImage = refractCssBgUrl(url);
+            refractPicStageBack(el, url, pid, d, img.getAttribute("src") || "");
             /* The photo is fetched before the turn starts, so the back does
                not land blank and fill in. Bounded: a request that neither
                loads nor errors used to leave busy=true forever, a dead flip
@@ -10946,8 +11005,7 @@
         }
 
         /* `done` fires when the turn has finished and the face it landed on is
-           at rest. Choosing a back photo waits on it, so the menu does not say
-           "set" over a picture that is still mid-turn. */
+           at rest. */
         function flip(done) {
             if (busy) { if (done) { done(); } return; }
             var toBack = face === "front";
@@ -10988,427 +11046,201 @@
             e.preventDefault(); e.stopPropagation(); flip();
         });
 
-        /* Writes the override (or clears it) and then SHOWS what it wrote. The
-           picture is the answer to "did that work": the page turns to the back
-           so the chosen photo is on screen, in the frame and at the crop the
-           card will give it. Resolves once that picture is at rest, rejects
-           with the server's own words if nothing was written. */
-        function chooseBack(val) {
+        /* The card pictures sheet wrote this performer's back, or cleared
+           it. The snapshot every face here reads from takes the new value, so
+           the next turn shows it, and a stage already turned over shows it
+           now. */
+        root._rfxCardPictures = function (back, front) {
             var p0 = d.findPerformer || (d.findPerformer = {});
             var cf = p0.custom_fields || (p0.custom_fields = {});
-            var hadRaw = Object.prototype.hasOwnProperty.call(cf, BACK_OVERRIDE_FIELD);
-            var prevRaw = cf[BACK_OVERRIDE_FIELD];
-            var prevOver = over;
-            /* `refractBackImageUrl` -- the one rule both faces and every card
-               read -- answers out of THIS snapshot, not out of `over`. Setting
-               `over` alone wrote the new picture to the database and then went
-               on showing the one it replaced, here and on this page's card,
-               until a reload. That is the whole of "nothing happened". */
-            var put = function (v) {
-                over = v;
-                if (v) { cf[BACK_OVERRIDE_FIELD] = JSON.stringify(v); }
-                else { delete cf[BACK_OVERRIDE_FIELD]; }
-            };
-            var undo = function () {
-                over = prevOver;
-                if (hadRaw) { cf[BACK_OVERRIDE_FIELD] = prevRaw; }
-                else { delete cf[BACK_OVERRIDE_FIELD]; }
-            };
-            put(val);
-            return refractSetBackOverride(pid, val).then(function (res) {
-                /* This performer's back, wherever it is built, is stale. */
-                var built = document.querySelectorAll('.performer-card a[href$="/performers/' + pid + '"]');
-                for (var i = 0; i < built.length; i++) {
-                    var c = built[i].closest ? built[i].closest(".performer-card") : null;
-                    var b = c && c.querySelector(".refract-card-back");
-                    if (b && b.parentNode) { b.parentNode.removeChild(b); }
-                }
-                return new Promise(function (resolve) {
-                    if (face === "back") { buildBack(resolve); } else { flip(resolve); }
-                }).then(function () { return res; });
-            }, function (err) {
-                /* Nothing was written, so nothing here may look as though it
-                   was: the snapshot goes back to what the server still holds. */
-                undo();
-                throw err;
-            });
-        }
-
-        /* Their own media, in a dialog: the top scenes and photos, portrait
-           cells at the crop the card will use. Choosing writes at once; there
-           is no save step, so there is nothing to abandon halfway. */
-        function openPicker(onDone) {
-            refractCloseBackPicker();
-            var wrap = document.createElement("div");
-            wrap.className = "refract-pb-backdrop";
-            var pick = document.createElement("div");
-            pick.className = "refract-pb-picker";
-            /* The cells crop as the card does: the front's anchor, so what
-               you pick is what you get. */
-            refractPublishFaceAnchor(pick, host.querySelector("img.performer") || img);
-            pick.setAttribute("role", "dialog");
-            pick.setAttribute("aria-label", "Pick this performer’s back photo");
-            var cells = "";
-            var anyScene = scenes.some(function (sc) { return sc.paths && sc.paths.screenshot; });
-            var anyImage = images.some(function (im) { return im.paths && im.paths.thumbnail; });
-            if (anyScene) { cells += '<div class="refract-pb-group">Scenes</div>'; }
-            scenes.forEach(function (sc) {
-                if (!sc.paths || !sc.paths.screenshot) { return; }
-                cells += '<button type="button" class="refract-pb-cell" data-kind="scene" data-id="' + sc.id +
-                    '" aria-label="Use scene: ' + refractFlipEscHtml(sc.title || ("scene " + sc.id)) + '"' +
-                    ' title="' + refractFlipEscHtml(sc.title || ("Scene " + sc.id)) + '"' +
-                    ' data-path="' + refractFlipEscHtml(sc.paths.screenshot) + '">' +
-                    '<span class="refract-pb-cell-art" style="background-image:url(\'' +
-                    refractCssUrlAttr(sc.paths.screenshot) + '\')"></span></button>';
-            });
-            if (anyImage) { cells += '<div class="refract-pb-group">Photos</div>'; }
-            images.forEach(function (im) {
-                if (!im.paths || !im.paths.thumbnail) { return; }
-                cells += '<button type="button" class="refract-pb-cell" data-kind="image" data-id="' + im.id +
-                    '" aria-label="Use photo: ' + refractFlipEscHtml(im.title || ("photo " + im.id)) + '"' +
-                    ' title="' + refractFlipEscHtml(im.title || ("Photo " + im.id)) + '"' +
-                    ' data-path="' + refractFlipEscHtml(im.paths.thumbnail) + '">' +
-                    '<span class="refract-pb-cell-art" style="background-image:url(\'' +
-                    refractCssUrlAttr(im.paths.thumbnail) + '\')"></span></button>';
-            });
-            if (!anyScene && !anyImage) {
-                cells += '<div class="refract-pb-empty">This performer has no scenes or photos to pick from yet.</div>';
-            }
-            pick.innerHTML = '<div class="refract-pb-picker-head">' +
-                '<span>Back photo: pick from ' + refractFlipEscHtml(perf.name || "this performer") + '’s scenes and photos</span>' +
-                '<button type="button" class="refract-pb-btn refract-pb-cancel">Cancel</button></div>' +
-                '<div class="refract-pb-grid">' + cells + '</div>';
-            wrap.appendChild(pick);
-            document.body.appendChild(wrap);
-            var close = function () { if (wrap.parentNode) { wrap.parentNode.removeChild(wrap); } document.removeEventListener("keydown", onKey); };
-            wrap._rfxClose = close;
-            var onKey = function (e) { if (e.key === "Escape") { close(); } };
-            document.addEventListener("keydown", onKey);
-            wrap.addEventListener("mousedown", function (e) { if (e.target === wrap) { close(); } });
-            pick.querySelector(".refract-pb-cancel").addEventListener("click", close);
-            pick.querySelector(".refract-pb-grid").addEventListener("click", function (e) {
-                var cell = e.target.closest ? e.target.closest(".refract-pb-cell") : null;
-                if (!cell) { return; }
-                close();
-                var p = chooseBack({
-                    kind: cell.getAttribute("data-kind"),
-                    id: cell.getAttribute("data-id"),
-                    path: refractRelPath(cell.getAttribute("data-path"))
-                });
-                if (onDone) { onDone(p); }
-            });
-        }
-
-        root._rfx = {
-            pid: pid,
-            hasOverride: function () { return !!over; },
-            chooseBack: chooseBack,
-            openPicker: openPicker
+            if (back) { cf[BACK_OVERRIDE_FIELD] = JSON.stringify(back); }
+            else { delete cf[BACK_OVERRIDE_FIELD]; }
+            /* Both keys, so the snapshot is the save as a whole: half of one
+               would read as fields that moved on from it (refractPicHeard). */
+            if (front) { cf[REFRACT_FRONT_FIELD] = JSON.stringify(front); }
+            else { delete cf[REFRACT_FRONT_FIELD]; }
+            if (face === "back") { buildBack(); }
         };
     }
 
-    function refractCloseBackPicker() {
-        var w = document.querySelector(".refract-pb-backdrop");
-        /* Through the picker's own close, which owns the document keydown
-           listener -- removing just the node orphaned one listener per
-           reopen. */
-        if (w && w._rfxClose) { w._rfxClose(); }
-        else if (w && w.parentNode) { w.parentNode.removeChild(w); }
-    }
+    /* == Card pictures: the tiles under the card on Stash's page (1.26) =======
+       What each side of a performer's card shows, and the way in to change
+       it, live in the card pictures bundle (pages-cardpics/): two tiles under
+       the card and the one sheet they open, the same on Refract's own
+       performer page and on this one. The contract they write is in
+       refract-notes/card-pictures-1.26.md. This part only gives the tiles a
+       place on Stash's page, hands the bundle what it cannot know from
+       outside this file, and keeps the stage above in step with a save.
 
-    /* A file, shrunk to fit a card. The card back never shows more than a few
-       hundred pixels of it, and the value lives in a custom field on the
-       performer, so a full-size upload would be a megabyte where 100KB does. */
-    function refractShrinkImageFile(file, maxEdge, quality) {
-        return new Promise(function (resolve, reject) {
-            var fr = new FileReader();
-            fr.onerror = function () { reject(new Error("that file could not be read")); };
-            fr.onload = function () {
-                var im = new Image();
-                im.onload = function () {
-                    try {
-                        var w = im.naturalWidth, h = im.naturalHeight;
-                        if (!w || !h) { reject(new Error("that file is not a picture this browser can open")); return; }
-                        var k = Math.min(1, maxEdge / Math.max(w, h));
-                        var cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
-                        var cv = document.createElement("canvas");
-                        cv.width = cw; cv.height = ch;
-                        var ctx = cv.getContext("2d");
-                        /* JPEG has no alpha; an unpainted canvas encodes as
-                           black. Paint the card's own ground colour first, so
-                           a transparent PNG lands on the theme's dark rather
-                           than a void. */
-                        ctx.fillStyle = "#101014";
-                        ctx.fillRect(0, 0, cw, ch);
-                        ctx.drawImage(im, 0, 0, cw, ch);
-                        resolve(cv.toDataURL("image/jpeg", quality));
-                    } catch (e) { reject(e); }
-                };
-                im.onerror = function () { reject(new Error("that file is not a picture this browser can open")); };
-                im.src = String(fr.result);
-            };
-            fr.readAsDataURL(file);
+       THE PLACE. The tiles belong under the card, and the card here is
+       Stash's `.detail-header-image` with the stage over it. Nothing React
+       owns is moved: the host is appended to the end of `.detail-container`,
+       after React's children. Where that container is a row (the card beside
+       the text) the host is absolute, under the card's layout box, and room
+       is made for it: inside the band when the card sits inside the band,
+       below it when the card hangs out of it. Where the container is a
+       column (the phone) the host is in the flow, after the card, by
+       `order`. Stash's edit form has its own image controls, and two editors
+       for one picture on one screen is how one overwrites the other, so the
+       tiles step aside while it is open.
+
+       THE BRIDGE. The sheet's live preview draws this performer's real back,
+       which only this file can build, and the bundle asks whether this Stash
+       already answered without custom fields. */
+    try {
+        window.__refractCardPicturesBridge = {
+            buildBack: function (card, pid) { return refractBuildPerformerBack(card, pid); },
+            /* Calls `fn` once the dossier-or-gallery question is settled, so
+               the preview is not built on the optimistic first answer. */
+            backStyleKnown: function (fn) {
+                refractLibraryHasCategories();
+                refractOnCategoriesKnown(function () { fn(); });
+            },
+            narrow: function () { return !!(REFRACT_PB_CF.narrow || REFRACT_FLIP_CF.narrow); }
+        };
+        window.addEventListener("refract:card-pictures", function (e) {
+            var det = e && e.detail;
+            if (!det || det.id == null) { return; }
+            /* After every listener has run: the drawing side notes what the
+               stage held before the save before the stage takes it. */
+            setTimeout(function () {
+                var roots = document.querySelectorAll(".refract-pp[data-pid]");
+                for (var i = 0; i < roots.length; i++) {
+                    if (roots[i].getAttribute("data-pid") === String(det.id) && roots[i]._rfxCardPictures) {
+                        try { roots[i]._rfxCardPictures(det.back || null, det.front || null); } catch (err) { /* the next load shows it */ }
+                    }
+                }
+            }, 0);
         });
+        /* The bundle is listed after this file, so the first pass usually
+           finds no API yet. */
+        window.addEventListener("refract:card-pictures-ready", function () {
+            safeRun(refractCardPicturesTiles);
+        });
+    } catch (e) { /* the tiles stay away; the page works as before */ }
+
+    var REFRACT_CP_GAP = 16;
+
+    function refractCardPicturesDrop(host) {
+        if (!host) { return; }
+        if (host._rfxRo) { host._rfxRo.disconnect(); host._rfxRo = null; }
+        if (host._rfxImgMo) { host._rfxImgMo.disconnect(); host._rfxImgMo = null; host._rfxImgEl = null; }
+        if (host._rfxTiles) { try { host._rfxTiles.unmount(); } catch (e) { /* gone with the node */ } host._rfxTiles = null; }
+        if (host.parentNode) { host.parentNode.removeChild(host); }
     }
 
-    /* Small stroke icons for the menu, in the flip glyph's manner. */
-    var REFRACT_PB_ICONS = {
-        media: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="13" rx="1.6"/><path d="M8 4h11a2 2 0 0 1 2 2v11"/><path d="M3 17l4-4 3 3 2-2 4 4"/><circle cx="8.5" cy="11" r="1.2"/></svg>',
-        file:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
-        link:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>',
-        undo:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M3.5 13A9 9 0 1 0 6 6.3L3 9"/></svg>'
-    };
+    function refractCardPicturesClear() {
+        var b = document.body;
+        if (!b) { return; }
+        b.classList.remove("refract-cp-stash-tiles");
+        b.style.removeProperty("--refract-cp-band");
+        b.style.removeProperty("--refract-cp-push");
+    }
 
-    /* == The edit toolbar: "Set image (front)…" and "Set image (back)…" ======
-       Stash renders "Set image…" as a plain button whose only child is a text
-       node; the label is swapped in place and re-asserted on every tick,
-       because React re-renders it. The twin is a real sibling with the same
-       classes, inserted after it, and it opens a menu shaped like Stash's own
-       popover, on the same footing: from this performer's scenes and photos,
-       from a file, from a URL, or the default. */
-    function refractApplyBackToolbar() {
-        /* Stash renders the toolbar twice (the full header and its compact
-           twin), so every one gets the treatment. */
-        var toolbars = document.querySelectorAll(".detail-header.edit .details-edit");
-        var root = document.querySelector(".refract-pp[data-pid]");
-        var rfx = root && root._rfx;
-        var mine = document.querySelectorAll(".refract-set-back-btn");
-        var i, j;
-        if (!toolbars.length || !rfx) {
-            for (i = 0; i < mine.length; i++) { if (mine[i].parentNode) { mine[i].parentNode.removeChild(mine[i]); } }
-            refractCloseBackPopover();
+    function refractCardPicturesTiles() {
+        var pid = refractOwnsPerformerPage() ? null : refractPerformerIdFromUrl();
+        var header = pid ? document.querySelector("#performer-page .detail-header") : null;
+        var cont = header && !header.classList.contains("edit") ? header.querySelector(".detail-container") : null;
+        var card = null, stage = null, k;
+        if (cont) {
+            for (k = 0; k < cont.children.length; k++) {
+                if (cont.children[k].classList.contains("detail-header-image")) { card = cont.children[k]; break; }
+            }
+        }
+        stage = card ? card.querySelector(".refract-pp[data-pid]") : null;
+        var want = !!(stage && stage.getAttribute("data-pid") === pid);
+        var hosts = document.querySelectorAll(".refract-cp-host");
+        var host = null;
+        for (k = 0; k < hosts.length; k++) {
+            if (want && !host && hosts[k].parentNode === cont && hosts[k].getAttribute("data-pid") === pid) { host = hosts[k]; }
+            else { refractCardPicturesDrop(hosts[k]); }
+        }
+        if (!want) { refractCardPicturesClear(); return; }
+        var api = window.RefractCardPictures;
+        if (!api || typeof api.mountTiles !== "function") { return; }
+        var im = card.querySelector("img.performer");
+        var image = (im && im.getAttribute("src")) || null;
+        if (!host) {
+            host = document.createElement("div");
+            host.className = "refract-cp-host";
+            host.setAttribute("data-pid", pid);
+            cont.appendChild(host);
+        }
+        if (!host._rfxTiles) {
+            host._rfxTiles = api.mountTiles(host, { pid: pid, image: image });
+            host._rfxImage = image;
+        } else if (host._rfxImage !== image) {
+            host._rfxImage = image;
+            host._rfxTiles.update({ pid: pid, image: image });
+        }
+        /* Stash swaps the image's src in place when the performer is saved
+           (its edit form, a mutation anywhere on the page), which the page
+           watcher does not see. The tiles have to: they ask again for the
+           performer when the image they were given is no longer the one
+           drawn, so the sheet they open never starts from the old one. */
+        if (im && host._rfxImgEl !== im && typeof MutationObserver !== "undefined") {
+            if (host._rfxImgMo) { host._rfxImgMo.disconnect(); }
+            host._rfxImgEl = im;
+            host._rfxImgMo = new MutationObserver(function () { safeRun(refractCardPicturesTiles); });
+            host._rfxImgMo.observe(im, { attributes: true, attributeFilter: ["src"] });
+        }
+        document.body.classList.add("refract-cp-stash-tiles");
+        refractCardPicturesPlace(host, header, cont, card);
+        if (!host._rfxRo && typeof ResizeObserver !== "undefined") {
+            var ro = new ResizeObserver(function () {
+                safeRun(function () {
+                    if (host.isConnected && card.isConnected) { refractCardPicturesPlace(host, header, cont, card); }
+                });
+            });
+            ro.observe(host);
+            ro.observe(card);
+            ro.observe(header);
+            host._rfxRo = ro;
+        }
+    }
+
+    function refractCardPicturesSet(el, prop, val) {
+        if (el.style.getPropertyValue(prop) !== val) { el.style.setProperty(prop, val); }
+    }
+
+    /* All in the container's coordinates (the card's and the host's offset
+       parent), from LAYOUT boxes: the card leans, and its rendered corner is
+       not where the next thing should line up. Nothing written here moves
+       the card, so no pass changes what the next one measures. */
+    function refractCardPicturesPlace(host, header, cont, card) {
+        var b = document.body;
+        var row = String(window.getComputedStyle(cont).flexDirection || "").indexOf("row") === 0;
+        refractSetClass(host, "is-under", row);
+        if (!row) {
+            b.style.removeProperty("--refract-cp-band");
+            b.style.removeProperty("--refract-cp-push");
             return;
         }
-        for (i = 0; i < toolbars.length; i++) {
-            var stashBtn = null;
-            var btns = toolbars[i].querySelectorAll("button.btn-secondary");
-            for (j = 0; j < btns.length; j++) {
-                if (btns[j].classList.contains("refract-set-back-btn")) { continue; }
-                var tn = btns[j].firstChild;
-                if (tn && tn.nodeType === 3 && /^Set image/.test(tn.nodeValue)) { stashBtn = btns[j]; break; }
-            }
-            var own = toolbars[i].querySelector(".refract-set-back-btn");
-            if (!stashBtn) {
-                if (own && own.parentNode) { own.parentNode.removeChild(own); }
-                continue;
-            }
-            /* Stash's own button is left exactly as Stash rendered it. It
-               used to be relabelled "Set image (front)…" by writing to its
-               text node -- React's text node, in React's subtree. Rewriting
-               a framework's DOM under it is the same class of fault as
-               moving its nodes, and this one sat in the subtree that
-               crashed. The clarification is not worth a crash. */
-            if (!own) {
-                own = document.createElement("button");
-                own.type = "button";
-                own.className = "mr-2 btn btn-secondary refract-set-back-btn";
-                own.textContent = "Set image (back)…";
-                own.setAttribute("aria-haspopup", "true");
-                own.addEventListener("click", function (e) {
-                    e.preventDefault(); e.stopPropagation();
-                    var me = e.currentTarget;
-                    if (document.querySelector(".refract-pb-pop")) { refractCloseBackPopover(); return; }
-                    var r2 = document.querySelector(".refract-pp[data-pid]");
-                    if (r2 && r2._rfx) { refractOpenBackPopover(me, r2._rfx); }
-                });
-                /* Appended to the end of the bar rather than dropped in
-                   beside Stash's button, for the same reason as the state
-                   pill above: nothing of ours goes between React's children.
-                   CSS puts it back beside the button it belongs to. */
-                toolbars[i].appendChild(own);
-            }
+        var top = card.offsetTop + card.offsetHeight + REFRACT_CP_GAP;
+        refractCardPicturesSet(host, "left", card.offsetLeft + "px");
+        refractCardPicturesSet(host, "width", card.offsetWidth + "px");
+        refractCardPicturesSet(host, "top", top + "px");
+        var cb = cont.getBoundingClientRect();
+        var hb = header.getBoundingClientRect();
+        var bottom = cb.top + cont.clientTop + top + host.offsetHeight;
+        var band = parseFloat(b.style.getPropertyValue("--refract-cp-band")) || 0;
+        var push = parseFloat(b.style.getPropertyValue("--refract-cp-push")) || 0;
+        var bandFoot = hb.bottom - band;
+        var nextBand = 0, nextPush = 0;
+        if (!header.classList.contains("refract-ph-hang")) {
+            /* The card is inside the band, so the band holds the tiles too,
+               with the inset it gives the card. */
+            var padB = parseFloat(window.getComputedStyle(cont).paddingBottom) || 0;
+            nextBand = Math.max(0, Math.ceil(bottom + padB - bandFoot));
         }
-    }
-
-    function refractCloseBackPopover() {
-        var p = document.querySelector(".refract-pb-pop");
-        if (p && p._rfxClose) { p._rfxClose(); } else if (p && p.parentNode) { p.parentNode.removeChild(p); }
-    }
-
-    function refractOpenBackPopover(btn, rfx) {
-        refractCloseBackPopover();
-        var pop = document.createElement("div");
-        pop.className = "fade show popover bs-popover-top refract-pb-pop";
-        pop.setAttribute("role", "menu");
-        pop.setAttribute("x-placement", "top");
-        var hasOver = rfx.hasOverride();
-        pop.innerHTML =
-            '<div class="arrow"></div>' +
-            '<div class="popover-body">' +
-            '  <div><button type="button" class="minimal btn btn-primary" data-act="media">' + REFRACT_PB_ICONS.media + '<span>From their scenes and photos…</span></button></div>' +
-            '  <div><label class="image-input form-label refract-pb-filelbl"><button type="button" class="btn btn-secondary" data-act="filebtn">' + REFRACT_PB_ICONS.file + '<span>From file…</span></button>' +
-            /* Five extensions used to be the whole filter, so the file dialog
-               greyed out every picture the browser can decode that is not one
-               of them (a .avif, a .bmp, a Windows .jfif) and the reader was
-               told, by the dialog, that they had no image to choose. The list
-               is the browser's own now, and a file it turns out not to be able
-               to decode gets an answer in words rather than a locked dialog. */
-            '    <input type="file" class="form-control-file" accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.gif,.avif,.bmp,.tif,.tiff" data-act="file"></label></div>' +
-            '  <div><button type="button" class="minimal btn btn-primary" data-act="url">' + REFRACT_PB_ICONS.link + '<span>From URL…</span></button></div>' +
-            '  <div><button type="button" class="minimal btn btn-primary" data-act="default"' + (hasOver ? '' : ' disabled title="The back already uses the default"') + '>' + REFRACT_PB_ICONS.undo + '<span>Use default</span></button></div>' +
-            '  <div class="refract-pb-say" role="status" aria-live="polite"></div>' +
-            '</div>';
-        document.body.appendChild(pop);
-
-        var place = function () {
-            var b = btn.getBoundingClientRect();
-            var pw = pop.offsetWidth, ph = pop.offsetHeight;
-            var left = b.left + window.scrollX + b.width / 2 - pw / 2;
-            left = Math.max(8, Math.min(left, window.scrollX + document.documentElement.clientWidth - pw - 8));
-            /* Above the button when there is room above, below it when there is
-               not. The menu's height is no longer fixed -- it grows by a line or
-               three when it has something to say -- and the toolbar it hangs off
-               sits near the top of the page, so a menu that answered a long
-               failure by pushing its own first entry off the top of the window
-               would be reporting two failures. */
-            var above = b.top >= ph + 12;
-            var top = above ? (b.top + window.scrollY - ph - 10) : (b.bottom + window.scrollY + 10);
-            refractSetClass(pop, "bs-popover-top", above);
-            refractSetClass(pop, "bs-popover-bottom", !above);
-            pop.setAttribute("x-placement", above ? "top" : "bottom");
-            pop.style.position = "absolute";
-            pop.style.left = left + "px";
-            pop.style.top = top + "px";
-            var arrow = pop.querySelector(".arrow");
-            if (arrow) { arrow.style.left = Math.round(b.left + window.scrollX + b.width / 2 - left - 8) + "px"; }
-        };
-        place();
-
-        /* The picker dialog is this menu's own child in everything but the DOM,
-           so a click or an Escape inside it is not a click away from the menu.
-           Without these two the menu tore itself down the moment the picker it
-           had just opened was touched, and its answer went with it. */
-        var pickerOpen = function (t) {
-            if (document.querySelector(".refract-pb-backdrop")) { return true; }
-            return !!(t && t.closest && t.closest(".refract-pb-backdrop"));
-        };
-        var onDoc = function (e) {
-            if (pop.contains(e.target) || btn.contains(e.target)) { return; }
-            if (pickerOpen(e.target)) { return; }
-            close();
-        };
-        var onKey = function (e) { if (e.key === "Escape" && !pickerOpen(null)) { close(); } };
-        var closing = null;
-        var close = function () {
-            if (closing) { clearTimeout(closing); closing = null; }
-            document.removeEventListener("mousedown", onDoc, true);
-            document.removeEventListener("keydown", onKey);
-            window.removeEventListener("resize", place);
-            if (pop.parentNode) { pop.parentNode.removeChild(pop); }
-        };
-        pop._rfxClose = close;
-        setTimeout(function () { document.addEventListener("mousedown", onDoc, true); }, 0);
-        document.addEventListener("keydown", onKey);
-        window.addEventListener("resize", place);
-
-        /* The menu says what happened, in the menu (6.22). It used to say it on
-           the toolbar button, in a swap that was over in well under a second on
-           a fast server, while the picture on the page did not change; the
-           reader's whole evidence that anything had occurred was a menu that
-           vanished. Resolving, done and failed are three states here and they
-           look like three. */
-        var entries = pop.querySelectorAll(".popover-body [data-act]");
-        var say = pop.querySelector(".refract-pb-say");
-        var syncDefault = function () {
-            var dflt = pop.querySelector('[data-act="default"]');
-            if (!dflt) { return; }
-            if (rfx.hasOverride()) {
-                dflt.removeAttribute("disabled");
-                dflt.removeAttribute("title");
-            } else {
-                dflt.setAttribute("disabled", "disabled");
-                dflt.setAttribute("title", "The back already uses the default");
-            }
-        };
-        var state = function (kind, text) {
-            if (closing) { clearTimeout(closing); closing = null; }
-            say.textContent = text || "";
-            say.className = "refract-pb-say" + (kind ? " is-" + kind : "");
-            for (var i = 0; i < entries.length; i++) {
-                if (kind === "work") { entries[i].setAttribute("disabled", "disabled"); }
-                else { entries[i].removeAttribute("disabled"); }
-            }
-            if (kind !== "work") { syncDefault(); }
-            /* The line changes the menu's height, and the menu is placed from
-               its own height above a button near the bottom of the toolbar. */
-            place();
-        };
-        /* `working` while the write is out, `won` once it has landed. A failure
-           holds the menu open: the control you want after one is the one you
-           just used. */
-        var report = function (p, working, won) {
-            if (!p || !p.then) { return; }
-            state("work", working);
-            p.then(function () {
-                state("done", won);
-                closing = setTimeout(close, 1600);
-            })["catch"](function (err) {
-                state("fail", "Could not save the back photo: " +
-                    String((err && err.message) || err || "unknown error"));
-            });
-        };
-
-        pop.addEventListener("click", function (e) {
-            var t = e.target.closest ? e.target.closest("[data-act]") : null;
-            if (!t) { return; }
-            var act = t.getAttribute("data-act");
-            if (act === "file") { return; }   /* the input's own change handler has it */
-            if (act === "filebtn") {
-                /* The button sits inside the <label> that owns the file input,
-                   on the assumption that the label would forward the click.
-                   It does not: a label runs its activation behaviour only when
-                   the click did NOT land on an interactive descendant, and a
-                   <button> is exactly that. So the picker never opened and the
-                   entry did nothing at all (reported against 1.22.0). Open the
-                   input directly. */
-                e.preventDefault();
-                var inp = pop.querySelector('input[data-act="file"]');
-                if (inp) { inp.click(); }
-                return;
-            }
-            e.preventDefault();
-            if (act === "media") {
-                /* The menu stays behind the picker so it is still here to carry
-                   the answer when the picker closes. */
-                rfx.openPicker(function (p) { report(p, "Saving the back photo…", "Back photo set."); });
-                return;
-            }
-            if (act === "default") {
-                report(rfx.chooseBack(null), "Clearing the back photo…", "The back uses the default again.");
-                return;
-            }
-            if (act === "url") {
-                var u = window.prompt("Image URL for the back of " + "this performer's card:", "");
-                if (u === null) { return; }
-                u = String(u).trim();
-                if (!u) { state("fail", "No address was given, so nothing changed."); return; }
-                /* A bad address used to be answered with silence, which is the
-                   same silence as a save that worked. */
-                if (!/^https?:\/\//i.test(u) && !/^\//.test(u)) {
-                    state("fail", "That is not an image address. Use one starting with http, https or a slash.");
-                    return;
-                }
-                report(rfx.chooseBack({ kind: "url", path: refractRelPath(u) }), "Saving the back photo…", "Back photo set.");
-            }
-        });
-        pop.querySelector('input[data-act="file"]').addEventListener("change", function (e) {
-            var inp = e.target;
-            var f = inp.files && inp.files[0];
-            /* Cleared as soon as the file is in hand. A file input fires
-               `change` only when its value CHANGES, so picking the same file
-               twice in a row -- which is exactly what a reader does after a
-               failure -- used to be answered with nothing at all. */
-            inp.value = "";
-            if (!f) { return; }
-            report(
-                refractShrinkImageFile(f, 900, 0.82).then(function (dataUri) {
-                    state("work", "Saving the back photo…");
-                    return rfx.chooseBack({ kind: "file", name: f.name, path: dataUri });
-                }),
-                "Fitting the picture…",
-                "Back photo set."
-            );
-        });
+        /* Whatever comes next on the page starts below the tiles. */
+        var body = header.nextElementSibling;
+        if (body) {
+            var base = body.getBoundingClientRect().top - push - (band - nextBand);
+            nextPush = Math.max(0, Math.ceil(bottom + REFRACT_CP_GAP * 1.5 - base));
+        }
+        refractCardPicturesSet(b, "--refract-cp-band", nextBand + "px");
+        refractCardPicturesSet(b, "--refract-cp-push", nextPush + "px");
     }
 
     /* == The gallery back =====================================================
@@ -11473,10 +11305,21 @@
             var any = tags.some(function (t) { return REFRACT_CATEGORY_RE.test(t.name || ""); });
             if (!any) {
                 refractHasCatsCache = false;
-                /* Anything already built on the optimistic answer is wrong. */
+                /* Anything already built on the optimistic answer is wrong,
+                   so each one is swapped for the right one. Only removing it
+                   left a card that was showing it, or turning to it, with
+                   no back at all: a phone tap brings the hover (which
+                   builds the back) and the click (which turns the card)
+                   together, so the first flip on a library with no
+                   categories turned to an empty card. */
                 var built = document.querySelectorAll(".performer-card .refract-card-back");
                 for (var i = 0; i < built.length; i++) {
-                    if (built[i].parentNode) { built[i].parentNode.removeChild(built[i]); }
+                    var bcard = built[i].parentNode;
+                    if (!bcard) { continue; }
+                    bcard.removeChild(built[i]);
+                    var blink = bcard.querySelector('a[href*="/performers/"]');
+                    var bm = blink && (blink.getAttribute("href") || "").match(/\/performers\/(\d+)/);
+                    if (bm && !bcard.querySelector(".refract-card-back")) { refractBuildPerformerBack(bcard, bm[1]); }
                 }
             }
             refractHasCatsSettled = true;
@@ -11623,7 +11466,7 @@
         var scenes = (d && d.findScenes && d.findScenes.scenes) || [];
         var images = (d && d.findImages && d.findImages.images) || [];
         /* An override beats the global rule; that is the whole point of it. */
-        var over = refractBackOverride(p && p.custom_fields);
+        var over = refractPicBackOf(p && p.id, p && p.custom_fields);
         if (over) { return over.path; }
         var src = backSrcPref();
         if (src === "scene" && scenes[0] && scenes[0].paths && scenes[0].paths.screenshot) {
@@ -11655,19 +11498,28 @@
         if (!target) { return; }
         var pos = "";
         if (img) {
-            try { pos = window.getComputedStyle(img).objectPosition || ""; } catch (e) { pos = ""; }
+            pos = (img.getAttribute && img.getAttribute("data-rfx-anchor")) || "";
+            if (!pos) {
+                try { pos = window.getComputedStyle(img).objectPosition || ""; } catch (e) { pos = ""; }
+            }
         }
         if (pos) { target.style.setProperty(REFRACT_FACE_ANCHOR, pos); }
         else { target.style.removeProperty(REFRACT_FACE_ANCHOR); }
     }
+    /* A url() for an inline style that holds any URL exactly as given:
+       quotes, backslash, parentheses and control characters (a newline ends
+       a CSS string) are written as CSS escapes, so a stored link can never
+       end the value early or reach the next declaration. Every url() this
+       file builds goes through it; pages-cardpics's cssUrl is the same
+       rule. */
     function refractCssBgUrl(url) {
-        return "url('" + String(url).replace(/'/g, "%27") + "')";
+        return 'url("' + String(url).replace(/[\\"'()\u0000-\u001f\u007f]/g, function (c) {
+            return "\\" + c.charCodeAt(0).toString(16) + " ";
+        }) + '")';
     }
     function refractPaintBack(back, portrait, d) {
         var p = d && d.findPerformer;
-        var url = refractBackImageUrl(portrait, d);
-        var el = back.querySelector(".refract-mb-img");
-        if (el && url) { el.style.backgroundImage = refractCssBgUrl(url); }
+        refractPicPaintBack(back, portrait, d);
         if (!p) { return; }
 
         var mode = effectiveRatingDisp();
@@ -11849,6 +11701,7 @@
             '<div class="refract-cb-foot"></div>' +
             '</div>';
         card.appendChild(back);
+        refractPicPaintBack(back, imgSrc, null);
 
         /* Gender "type" glyph before the name, cloned from the card's native
            gender icon (same source the front name-banner uses). Carries its
@@ -11872,20 +11725,798 @@
                because a top scene or a top photo is only known once the query
                lands; the portrait is already on screen until it does, so there
                is no blank moment. */
-            var url = refractBackImageUrl(imgSrc, d);
-            if (url && url !== imgSrc) {
-                var bg = refractCssBgUrl(url);
-                var wash = back.querySelector(".refract-back-photo");
-                var cell = back.querySelector(".refract-cb-portrait");
-                if (wash) { wash.style.backgroundImage = bg; }
-                if (cell) { cell.style.backgroundImage = bg; }
-            }
+            refractPicPaintBack(back, imgSrc, d);
             if (p) { refractFillPerformerBack(back, p, scenes, images); }
         }).catch(function () {
             var l = back.querySelector(".refract-cb-loading");
             if (l) { l.textContent = "Couldn't load stats"; }
         });
     }
+
+    /* == Card pictures: drawing the stored crops (1.26) =======================
+       A performer can keep a crop for the card's front (`refract_front`) and
+       for its back (`crop` and `img` inside `refract_back`), and the front can
+       name a different picture for the card only (`path`). The contract is in
+       refract-notes/card-pictures-1.26.md; the sheet that writes them is
+       another part of this file. This part READS them and draws them, on
+       every face this file paints: Stash's own card <img> wherever it is
+       rendered (lists, the scene page, the customiser preview, Refract's own
+       performer page card), both card backs, and the photo stage on Stash's
+       performer page.
+
+       LOADED ONCE. One request at boot asks for the performers that have a
+       front, and nothing else; the answer is kept in memory and the sheet's
+       `refract:card-pictures` event updates it. The backs that crop are
+       drawn from custom fields their own queries already carry (and the
+       owned page's card hands its performer's over), so they are not in it.
+
+       THE <img> IS NEVER TOUCHED BUT FOR ITS STYLE. React owns it, other
+       plugins read and fade it, and the hover, the selection box and the
+       rating banner all sit around it. The crop is painted as the img's own
+       background, sized and placed so that exactly the crop rectangle fills
+       the box, and the img's own picture is moved out of its box with an
+       inline object-position. No node is added, moved or replaced, and
+       nothing here needs `object-view-box`, which Firefox does not have.
+
+       NOTHING JUMPS. A card whose performer has a stored front is hidden by
+       a generated rule until its picture is known (the loaded picture's
+       natural size has to match the one the crop was cut from), then shown
+       cropped or, when the crop is stale, exactly as it is drawn without
+       one. Until the picture has loaded there was nothing to show anyway.
+
+       NOBODY ELSE WAITS. Before the boot answer, the only cards held back
+       are those of performers this browser saw with a front last time (a
+       short list of ids kept in localStorage); every other card draws at
+       once, as it did before 1.26. A front saved since in another browser
+       shows uncropped until the answer, then cropped. Without storage the
+       list is empty and nothing waits. */
+    var REFRACT_FRONT_FIELD = "refract_front";
+    var REFRACT_PIC_HINT_KEY = "refract.cardPictures.fronts";
+    var refractPics = { recs: {}, ready: false, sheet: null, ro: null, probes: {},
+        hint: refractPicHintRead(), lazy: {}, lazyTimer: 0, seen: {}, redo: 0 };
+
+    function refractPicHintRead() {
+        try {
+            var a = JSON.parse(localStorage.getItem(REFRACT_PIC_HINT_KEY) || "[]");
+            var out = [];
+            if (Object.prototype.toString.call(a) !== "[object Array]") { return out; }
+            for (var i = 0; i < a.length && out.length < 20000; i++) {
+                if (/^\d+$/.test(String(a[i]))) { out.push(String(a[i])); }
+            }
+            return out;
+        } catch (e) { return []; }
+    }
+    function refractPicHintWrite() {
+        try {
+            var ids = [], k, r;
+            for (k in refractPics.recs) {
+                if (!Object.prototype.hasOwnProperty.call(refractPics.recs, k) || !/^\d+$/.test(k)) { continue; }
+                r = refractPics.recs[k];
+                if (r && (r.front || r.lazy)) { ids.push(k); }
+            }
+            if (ids.length) { localStorage.setItem(REFRACT_PIC_HINT_KEY, JSON.stringify(ids)); }
+            else { localStorage.removeItem(REFRACT_PIC_HINT_KEY); }
+        } catch (e) { /* the next visit waits for nobody, and is still right */ }
+    }
+
+    function refractPicObj(raw) {
+        if (!raw) { return null; }
+        try {
+            var o = (typeof raw === "string") ? JSON.parse(raw) : raw;
+            return (o && typeof o === "object") ? o : null;
+        } catch (e) { return null; }
+    }
+    /* `crop` and `img` together, or nothing. Clamped into the picture,
+       because the contract promises fractions in [0,1] and a renderer still
+       has to survive a value that rounding pushed a hair outside. */
+    var REFRACT_PIC_MIN_CROP = 0.01;
+    function refractPicCrop(o) {
+        var c = o && o.crop, im = o && o.img;
+        if (!c || !im || c.length !== 4 || im.length !== 2) { return null; }
+        var x = Number(c[0]), y = Number(c[1]), w = Number(c[2]), h = Number(c[3]);
+        var W = Math.round(Number(im[0])), H = Math.round(Number(im[1]));
+        if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h) || !(W > 0) || !(H > 0)) { return null; }
+        x = Math.min(Math.max(x, 0), 1);
+        y = Math.min(Math.max(y, 0), 1);
+        w = Math.min(w, 1 - x);
+        h = Math.min(h, 1 - y);
+        /* Each side at least 1% of the picture: anything smaller would blow
+           a few pixels up to a whole card, so it is read as no crop. Same
+           floor as the grid's cropOf and the sheet's validCrop. */
+        if (!(w >= REFRACT_PIC_MIN_CROP - 1e-6) || !(h >= REFRACT_PIC_MIN_CROP - 1e-6)) { return null; }
+        return { crop: [x, y, w, h], img: [W, H] };
+    }
+    function refractPicPath(o) {
+        var p = o && o.path;
+        return (typeof p === "string" && p.trim()) ? refractRelPath(p.trim()) : "";
+    }
+    function refractPicFront(raw) {
+        var o = refractPicObj(raw);
+        var path = refractPicPath(o), c = refractPicCrop(o);
+        if (!path && !c) { return null; }
+        return { path: path, crop: c ? c.crop : null, img: c ? c.img : null };
+    }
+    function refractPicBack(raw) {
+        var o = refractPicObj(raw);
+        var path = refractPicPath(o);
+        if (!path) { return null; }
+        var c = refractPicCrop(o);
+        return { path: path, crop: c ? c.crop : null, img: c ? c.img : null };
+    }
+    /* WHOSE ANSWER WINS. The sheet's event is the newest thing this page has
+       heard; then a performer's own custom_fields when the caller has them
+       (the back's query fetched them a moment ago); then the boot answer.
+
+       The event wins over a caller's custom fields only while those still
+       hold what callers held when the event came (`base`): those were
+       fetched before the save. Fields that differ from that were fetched
+       after it (caught up with the save, or changed since in another tab
+       or in Stash's edit form), so they are the newer answer: the event is
+       dropped and the record takes their values. `seen` is the last pair
+       of raw values any caller handed over for each performer, kept by
+       reference, so this costs nothing for performers nobody saved. */
+    function refractPicRec(pid) {
+        return (pid != null) ? refractPics.recs[String(pid)] : null;
+    }
+    function refractPicValSig(front, back) {
+        try { return JSON.stringify([refractPicFront(front), refractPicBack(back)]); } catch (e) { return ""; }
+    }
+    function refractPicHeard(pid, cf) {
+        var r = refractPicRec(pid);
+        if (!cf || pid == null) { return r; }
+        var key = String(pid);
+        var f = cf[REFRACT_FRONT_FIELD], b = cf[BACK_OVERRIDE_FIELD];
+        refractPics.seen[key] = [f, b];
+        if (!r || !r.ev) { return r; }
+        if (r.raw && r.raw[0] === f && r.raw[1] === b) { return r; }
+        var sig = refractPicValSig(f, b);
+        r.raw = [f, b];
+        /* No caller had handed anything over before the save: the first
+           fields that disagree with it are taken as the ones from before. */
+        var moved;
+        if (r.base === null) {
+            moved = sig === r.sig;
+            if (!moved) { r.base = sig; }
+        } else {
+            moved = sig !== r.base;
+        }
+        if (!moved) { return r; }
+        var next = { front: refractPicFront(f), back: refractPicBack(b), ev: false };
+        refractPics.recs[key] = next;
+        /* Painting is under way: the gate and the other faces follow once
+           it is done. */
+        if (!refractPics.redo) {
+            refractPics.redo = setTimeout(function () {
+                refractPics.redo = 0;
+                refractPicSheet();
+                refractPicHintWrite();
+                refractPicSweep(true);
+            }, 0);
+        }
+        return null;
+    }
+    function refractPicFrontOf(pid, cf) {
+        var r = refractPicHeard(pid, cf);
+        if (r && r.ev) { return r.front; }
+        if (cf) { return refractPicFront(cf[REFRACT_FRONT_FIELD]); }
+        return r ? r.front : null;
+    }
+    function refractPicBackOf(pid, cf) {
+        var r = refractPicHeard(pid, cf);
+        if (r && r.ev) { return r.back; }
+        if (cf) { return refractPicBack(cf[BACK_OVERRIDE_FIELD]); }
+        return r ? r.back : null;
+    }
+    /* One picture, however its URL is spelled: this host stripped, and one
+       of Stash's own pictures is that picture whatever its `?t=` says (when
+       it was replaced by one of another size, the size check catches it). */
+    function refractPicKey(u) {
+        u = refractRelPath(String(u || ""));
+        var m = u.match(/^\/(performer|scene|image|studio|tag|group|movie)\/(\d+)\/(\w+)(?:[?#]|$)/);
+        return m ? m[1] + "/" + m[2] + "/" + m[3] : u;
+    }
+    function refractSamePic(a, b) {
+        return !!a && !!b && refractPicKey(a) === refractPicKey(b);
+    }
+    function refractPicSrcPid(src) {
+        var m = String(src || "").match(/\/performer\/(\d+)\/image(?:[?#]|$)/);
+        return m ? m[1] : null;
+    }
+    function refractPicPidOf(el) {
+        if (!el || !el.closest) { return null; }
+        var pp = el.closest(".refract-pp[data-pid]");
+        if (pp) { return pp.getAttribute("data-pid"); }
+        var card = el.closest(".performer-card");
+        var a = card ? card.querySelector('a[href*="/performers/"]') : el.closest("a.refract-sp-face");
+        var m = a && String(a.getAttribute("href") || "").match(/\/performers\/(\d+)/);
+        return m ? m[1] : null;
+    }
+
+    /* THE FRONT. Which picture the card's front shows, and with what crop.
+       null means "as Stash draws it". */
+    function refractPicWantFront(pid, src, cf) {
+        var f = refractPicFrontOf(pid, cf || null);
+        if (!f) { return null; }
+        if (f.path && !refractSamePic(f.path, src)) { return { url: f.path, c: f.crop ? f : null }; }
+        return f.crop ? { url: src, c: f } : null;
+    }
+    /* THE BACK'S CROP for a back showing `url`.
+
+       A back that names its picture (`refract_back`) is drawn with its own
+       crop for that picture, or with none: "Same as the front" saved after
+       Reset is the whole picture, which is what the sheet showed when it
+       was saved. Only the DEFAULT back (no pick at all) borrows the FRONT's
+       crop, and only when it shows the very picture the front crops: the
+       back is anchored where the front is so that the same photograph does
+       not move when the card turns over, and a crop is where the front now
+       sits. Any other picture is drawn as it always was, cover at the
+       front's anchor. The sheet's preview of the default follows the same
+       rule (Sheet.tsx, initialBack). */
+    function refractPicBackCrop(pid, cf, url, portrait) {
+        var b = refractPicBackOf(pid, cf);
+        if (b) { return (b.crop && refractSamePic(b.path, url)) ? b : null; }
+        var f = refractPicFrontOf(pid, cf);
+        if (f && f.crop && refractSamePic(url, f.path || portrait || ("/performer/" + pid + "/image"))) { return f; }
+        return null;
+    }
+
+    /* background-size and -position, as percentages of the box, that show
+       exactly the crop rectangle cover-fitted into a box of aspect A
+       (width/height), centred. Percentages depend on the box's SHAPE only,
+       so a card that grows or shrinks keeps them. */
+    function refractPicFit(c, A) {
+        var NW = c.img[0], NH = c.img[1];
+        var pw = c.crop[2] * NW, ph = c.crop[3] * NH;
+        var s = Math.max(A / pw, 1 / ph);
+        var IW = NW * s, IH = NH * s;
+        var ox = A / 2 - (c.crop[0] + c.crop[2] / 2) * NW * s;
+        var oy = 0.5 - (c.crop[1] + c.crop[3] / 2) * NH * s;
+        var px = Math.abs(A - IW) < 1e-9 ? 0 : ox / (A - IW);
+        var py = Math.abs(1 - IH) < 1e-9 ? 0 : oy / (1 - IH);
+        var pct = function (v) { return (v * 100).toFixed(4) + "%"; };
+        return { size: pct(IW / A) + " " + pct(IH), pos: pct(px) + " " + pct(py) };
+    }
+    function refractPicFitEl(el) {
+        var c = el._rfxFit;
+        if (!c) { return; }
+        var w = el.offsetWidth, h = el.offsetHeight;
+        var A = (w > 0 && h > 0) ? w / h : 2 / 3;
+        if (el._rfxFitA && Math.abs(el._rfxFitA - A) < A * 1e-3) { return; }
+        el._rfxFitA = A;
+        var f = refractPicFit(c, A);
+        el.style.setProperty("background-size", f.size, "important");
+        el.style.setProperty("background-position", f.pos, "important");
+    }
+    /* Most boxes are 2:3 and never change shape, but the scene page's
+       credit row collapses its cards into circles, so a box that changes
+       shape is fitted again. One observer for all of them. */
+    function refractPicObserve(el, on) {
+        if (typeof ResizeObserver === "undefined") { return; }
+        if (!refractPics.ro) {
+            refractPics.ro = new ResizeObserver(function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                    var t = entries[i].target;
+                    if (!t._rfxFit || !t.isConnected) {
+                        refractPics.ro.unobserve(t);
+                        t._rfxObserved = false;
+                        continue;
+                    }
+                    refractPicFitEl(t);
+                }
+            });
+        }
+        if (on && !el._rfxObserved) { el._rfxObserved = true; refractPics.ro.observe(el); }
+        if (!on && el._rfxObserved) { el._rfxObserved = false; refractPics.ro.unobserve(el); }
+    }
+
+    /* AN SVG WITH ONLY A VIEWBOX (Stash's default silhouette) has no natural
+       size of its own: Firefox reports 300 wide, Chromium fits it inside
+       300 x 150. The canvases and the card-pictures sheet measure it at the
+       size its viewBox implies (grid/src/svgSize.ts), and that is the `img`
+       a crop on it is saved with, so the DOM cards read the same size or
+       every such crop would look stale. Same rule, same numbers: a picture
+       that is neither 300 wide nor 150 tall is answered as it loaded; any
+       other is fetched (from the HTTP cache) and, when it is an SVG whose
+       root names a viewBox and at most one of width and height in plain
+       pixels, sized from the viewBox with the longer side held in
+       [300, 2048]. Anything else, or a fetch that fails, keeps the size it
+       loaded at. */
+    function refractPicSvgLength(v) {
+        if (v == null || !String(v).trim()) { return undefined; }
+        var m = /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*(?:px)?\s*$/i.exec(String(v));
+        return m ? Number(m[1]) : NaN;
+    }
+    function refractPicSvgSize(svg) {
+        var vb = String(svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+        if (vb.length !== 4 || !vb.every(isFinite)) { return null; }
+        var vw = vb[2], vh = vb[3];
+        if (!(vw > 0) || !(vh > 0)) { return null; }
+        var w = refractPicSvgLength(svg.getAttribute("width"));
+        var h = refractPicSvgLength(svg.getAttribute("height"));
+        if ((w !== w) || (h !== h)) { return null; }
+        if (w !== undefined && h !== undefined) { return null; }
+        var W = w !== undefined ? w : h !== undefined ? h * vw / vh : vw;
+        var H = h !== undefined ? h : w !== undefined ? w * vh / vw : vh;
+        if (!(W > 0) || !(H > 0)) { return null; }
+        var big = Math.max(W, H);
+        var s = big < 300 ? 300 / big : big > 2048 ? 2048 / big : 1;
+        return [Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))];
+    }
+    function refractPicTrueSize(url, w, h, cb) {
+        if ((w !== 300 && h !== 150) || !window.fetch || !window.DOMParser || !window.TextDecoder) { cb(w, h); return; }
+        var asLoaded = function () { cb(w, h); };
+        window.fetch(url, { cache: "force-cache" }).then(function (res) {
+            var type = (res.headers && res.headers.get("content-type")) || "";
+            if (!res.ok || !/^\s*image\/svg\+xml\b/i.test(type)) { asLoaded(); return; }
+            return res.arrayBuffer().then(function (buf) {
+                /* in the encoding the XML declaration names, as svgSize.ts reads it */
+                var head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 200)), t = "";
+                for (var i = 0; i < head.length; i++) { t += String.fromCharCode(head[i]); }
+                var enc = /^\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.:-]+)["']/i.exec(t);
+                var text;
+                try { text = new TextDecoder(enc ? enc[1] : "utf-8").decode(buf); } catch (e) { text = new TextDecoder().decode(buf); }
+                var doc = new DOMParser().parseFromString(text, "image/svg+xml");
+                var root = doc.documentElement;
+                var size = root && root.localName === "svg" && root.namespaceURI === "http://www.w3.org/2000/svg" &&
+                    !doc.getElementsByTagName("parsererror").length ? refractPicSvgSize(root) : null;
+                if (size) { cb(size[0], size[1]); } else { asLoaded(); }
+            });
+        }).catch(asLoaded);
+    }
+
+    /* A picture's natural size, once per URL (an SVG with only a viewBox:
+       the size above). Answers at once (and returns true) when it is
+       already known. */
+    function refractPicSize(url, cb) {
+        var p = refractPics.probes[url];
+        if (p && p.done) { cb(p.w, p.h); return true; }
+        if (!p) {
+            p = refractPics.probes[url] = { done: false, w: 0, h: 0, cbs: [] };
+            var im = new Image();
+            var fin = function (w, h) {
+                if (p.done) { return; }
+                p.done = true;
+                p.w = w;
+                p.h = h;
+                var cbs = p.cbs;
+                p.cbs = [];
+                for (var i = 0; i < cbs.length; i++) { try { cbs[i](p.w, p.h); } catch (e) { /* next */ } }
+            };
+            im.onload = function () { refractPicTrueSize(url, im.naturalWidth, im.naturalHeight, fin); };
+            im.onerror = function () { fin(0, 0); };
+            im.src = url;
+        }
+        p.cbs.push(cb);
+        return false;
+    }
+    /* A size a caller already holds. One that may be an SVG's made-up size
+       is not taken: refractPicSize measures that picture itself. */
+    function refractPicKnow(url, w, h) {
+        if (w === 300 || h === 150) { return; }
+        if (url && w && h && !(refractPics.probes[url] && refractPics.probes[url].done)) {
+            var old = refractPics.probes[url];
+            refractPics.probes[url] = { done: true, w: w, h: h, cbs: [] };
+            if (old) { for (var i = 0; i < old.cbs.length; i++) { try { old.cbs[i](w, h); } catch (e) { /* next */ } } }
+        }
+    }
+    function refractPicSig(url, c) {
+        return url + "|" + (c ? c.crop.join(",") + "|" + c.img.join("x") : "-");
+    }
+
+    /* ── a background div (the backs, the photo stage) ──────────────────── */
+    function refractPicDivPlain(el, url) {
+        el._rfxFit = null;
+        el._rfxFitA = 0;
+        refractPicObserve(el, false);
+        el.style.backgroundImage = url ? refractCssBgUrl(url) : "";
+        el.style.removeProperty("background-size");
+        el.style.removeProperty("background-position");
+    }
+    /* `fallback` is the picture to draw when `url` will not load (the
+       stage's front, whose own picture is always there): a picture picked
+       for the card and later deleted would otherwise leave the box empty.
+       `shown`, when given, hears which of the two is drawn. */
+    function refractPicPaintDiv(el, url, c, fallback, shown) {
+        if (!el) { return; }
+        var sig = refractPicSig(url, c) + "|" + (fallback || "");
+        if (el._rfxPicSig === sig) { return; }
+        el._rfxPicSig = sig;
+        var plain = function (u) {
+            refractPicDivPlain(el, u);
+            if (shown) { shown(u); }
+        };
+        if (!url) { plain(fallback || url); return; }
+        if (!c && !fallback) { plain(url); return; }
+        var sync = refractPicSize(url, function (w, h) {
+            if (el._rfxPicSig !== sig) { return; }
+            if (!w || !h) { plain(fallback || url); return; }
+            if (!c || w !== c.img[0] || h !== c.img[1]) { plain(url); return; }
+            if (shown) { shown(url); }
+            el.style.backgroundImage = refractCssBgUrl(url);
+            el._rfxFit = c;
+            el._rfxFitA = 0;
+            refractPicFitEl(el);
+            refractPicObserve(el, true);
+        });
+        /* Not known yet: nothing, rather than the whole picture for a moment
+           and then the crop. */
+        if (!sync) { el.style.backgroundImage = "none"; }
+    }
+
+    /* Every picture on a card back (the gallery's face, the dossier's wash
+       and its portrait cell), from the one resolver both looks use. */
+    function refractPicPaintBack(back, portrait, d) {
+        if (!back) { return; }
+        back._rfxPicArgs = [portrait, d];
+        var p = d && d.findPerformer;
+        var pid = (p && p.id) || refractPicPidOf(back);
+        var url = refractBackImageUrl(portrait, d);
+        if (!url) { return; }
+        var c = refractPicBackCrop(pid, p && p.custom_fields, url, portrait);
+        var els = back.querySelectorAll(".refract-mb-img, .refract-back-photo, .refract-cb-portrait");
+        for (var i = 0; i < els.length; i++) { refractPicPaintDiv(els[i], url, c); }
+    }
+
+    /* The photo stage on Stash's performer page: its front copy, and its
+       back photo once built. */
+    function refractPicStageFront(root) {
+        if (!root || !root.getAttribute) { return; }
+        var pid = root.getAttribute("data-pid");
+        var front = root.querySelector(".refract-pp-front");
+        var host = root.parentNode;
+        var img = host && host.querySelector ? host.querySelector("img.performer") : null;
+        var src = img ? (img.getAttribute("src") || "") : "";
+        if (!front || !src) { return; }
+        if (img.complete && img.naturalWidth) { refractPicKnow(src, img.naturalWidth, img.naturalHeight); }
+        /* A performer whose fields the boot answer left out is asked for
+           now; the answer sweeps the stage again. */
+        var rec = refractPicRec(pid);
+        if (rec && rec.lazy && pid) { refractPicLazy(String(pid)); }
+        var want = refractPics.ready ? refractPicWantFront(pid, src) : null;
+        if (!want) {
+            if (front._rfxPicSig) { front._rfxPicSig = ""; refractPicDivPlain(front, src); }
+            return;
+        }
+        if (!refractSamePic(want.url, src)) { front.classList.remove("refract-pp-default"); }
+        /* The picked picture, or, when it no longer loads, the performer's
+           own, drawn as it is without a crop (the sheet's tile says the
+           pick is missing). */
+        refractPicPaintDiv(front, want.url, want.c, src, function (u) { refractMarkDefaultFace(front, u); });
+    }
+    function refractPicStageBack(el, url, pid, d, portrait) {
+        if (!el) { return; }
+        el._rfxPicArgs = [pid, d, portrait];
+        var p = d && d.findPerformer;
+        refractPicPaintDiv(el, url, refractPicBackCrop(pid, p && p.custom_fields, url, portrait));
+    }
+
+    /* ── Stash's card <img> ───────────────────────────────────────────────── */
+    var REFRACT_PIC_PROPS = ["background-image", "background-size", "background-position",
+        "background-repeat", "background-origin", "background-clip", "object-position"];
+    function refractPicImgPlain(img, state) {
+        if (img._rfxPicOn) {
+            for (var i = 0; i < REFRACT_PIC_PROPS.length; i++) { img.style.removeProperty(REFRACT_PIC_PROPS[i]); }
+            if (img._rfxPicFilter) { img.style.removeProperty("filter"); img._rfxPicFilter = false; }
+            img._rfxPicOn = false;
+            img.removeAttribute("data-rfx-anchor");
+        }
+        img._rfxFit = null;
+        img._rfxFitA = 0;
+        refractPicObserve(img, false);
+        if (state) { img.setAttribute("data-rfx-pic", state); }
+        else { img.removeAttribute("data-rfx-pic"); }
+    }
+    function refractPicImgDraw(img, url, c, dropFilter) {
+        var st = img.style;
+        if (!img._rfxPicOn) {
+            /* Where the img's own picture sat, read before it is moved out:
+               the backs and the uncropped path picture are anchored there. */
+            var pos = "";
+            try { pos = window.getComputedStyle(img).objectPosition || ""; } catch (e) { pos = ""; }
+            if (pos) { img.setAttribute("data-rfx-anchor", pos); }
+        }
+        img._rfxPicOn = true;
+        st.setProperty("background-image", refractCssBgUrl(url), "important");
+        st.setProperty("background-repeat", "no-repeat", "important");
+        st.setProperty("background-origin", "content-box", "important");
+        st.setProperty("background-clip", "content-box", "important");
+        st.setProperty("object-position", "-99999px -99999px", "important");
+        /* The placeholder tint is for Stash's silhouette, and a card
+           drawing another picture over a performer with none is not
+           showing the silhouette. */
+        if (dropFilter) { st.setProperty("filter", "none", "important"); img._rfxPicFilter = true; }
+        else if (img._rfxPicFilter) { st.removeProperty("filter"); img._rfxPicFilter = false; }
+        if (c) {
+            img._rfxFit = c;
+            img._rfxFitA = 0;
+            refractPicFitEl(img);
+            refractPicObserve(img, true);
+        } else {
+            img._rfxFit = null;
+            refractPicObserve(img, false);
+            st.setProperty("background-size", "cover", "important");
+            st.setProperty("background-position", img.getAttribute("data-rfx-anchor") || "50% 0%", "important");
+        }
+        img.setAttribute("data-rfx-pic", "on");
+    }
+    function refractPicImg(img, force) {
+        if (!img || !img.getAttribute) { return; }
+        var src = img.getAttribute("src") || "";
+        var slot = img.closest ? img.closest(".refract-pr-card") : null;
+        /* Refract's own performer page hands over its performer's custom
+           fields (`paint(root, cf)`), so its card needs no boot answer. */
+        var cf = (slot && slot._rfxPicCf) || null;
+        if (!refractPics.ready && !cf) { return; }
+        var isBack = !!(slot && slot.classList.contains("is-back"));
+        var pid = isBack ? refractPicPidOf(img) : refractPicSrcPid(src);
+        var want = null;
+        if (pid) {
+            if (isBack) {
+                var c = refractPicBackCrop(pid, cf, src, null);
+                want = c ? { url: src, c: c } : null;
+            } else {
+                var lazy = cf ? null : refractPicRec(pid);
+                if (lazy && lazy.lazy) {
+                    img._rfxPicSig = "";
+                    img.setAttribute("data-rfx-pic", "wait");
+                    refractPicLazy(String(pid));
+                    return;
+                }
+                want = refractPicWantFront(pid, src, cf);
+            }
+        }
+        var sig = (isBack ? "b|" : "f|") + src + "|" + (want ? refractPicSig(want.url, want.c) : "none");
+        if (!force && img._rfxPicSig === sig) { return; }
+        img._rfxPicSig = sig;
+        if (!want) {
+            refractPicImgPlain(img, (pid && (cf || refractPicRec(pid))) ? "plain" : null);
+            return;
+        }
+        var own = refractSamePic(want.url, src);
+        var finish = function (w, h) {
+            if (img._rfxPicSig !== sig) { return; }
+            /* A picture that would not load: the performer's own, as Stash
+               draws it. */
+            if (!w || !h) { refractPicImgPlain(img, "plain"); return; }
+            var cur = want.c && w === want.c.img[0] && h === want.c.img[1] ? want.c : null;
+            /* STALE: the picture is not the one the crop was cut from. The
+               card is drawn as it is without a crop. */
+            if (own && !cur) { refractPicImgPlain(img, "plain"); return; }
+            refractPicImgDraw(img, want.url, cur, !own && /[?&]default=true/.test(src));
+        };
+        var url = want.url;
+        if (own) {
+            if (!img.complete) { img.setAttribute("data-rfx-pic", "wait"); return; }
+            var nw = img.naturalWidth, nh = img.naturalHeight;
+            if (nw !== 300 && nh !== 150) {
+                refractPicKnow(src, nw, nh);
+                finish(nw, nh);
+                return;
+            }
+            /* It may be an SVG with only a viewBox: measured as the
+               canvases measure it (refractPicTrueSize). */
+            url = src;
+        }
+        if (!refractPicSize(url, finish)) {
+            if (img.getAttribute("data-rfx-pic") !== "on") { img.setAttribute("data-rfx-pic", "wait"); }
+        }
+    }
+
+    /* The rule that keeps a stored performer's card hidden until its picture
+       is known, plus the one that hides a card waiting on its picture. */
+    /* The owned scene page's collapsed performer row: Refract's own faces
+       (pages-scene CreditRow), the same picture Stash's scene page shows as
+       a shrunken performer card, so it gets the same crop. */
+    var REFRACT_PIC_FACES = "a.refract-sp-face > img";
+
+    function refractPicSheet() {
+        var el = refractPics.sheet;
+        if (!el) {
+            el = refractPics.sheet = document.createElement("style");
+            el.id = "refract-card-pictures";
+            (document.head || document.documentElement).appendChild(el);
+        }
+        var face = ":is(img.performer-card-image, " + REFRACT_PIC_FACES + ")";
+        var sel = [face + '[data-rfx-pic="wait"]'];
+        /* Before the answer only the performers this browser last saw with
+           a front wait for it; after it, those the answer names. One
+           selector each: "/performer/12/image" is never part of
+           "/performer/123/image". */
+        var ids = refractPics.ready ? [] : refractPics.hint.slice();
+        var k, r, seen = {};
+        for (k in refractPics.recs) {
+            if (!Object.prototype.hasOwnProperty.call(refractPics.recs, k)) { continue; }
+            r = refractPics.recs[k];
+            if (r && (r.front || r.lazy)) { ids.push(k); }
+        }
+        for (var i = 0; i < ids.length; i++) {
+            if (!/^\d+$/.test(ids[i]) || seen[ids[i]]) { continue; }
+            seen[ids[i]] = true;
+            sel.push(face + '[src*="/performer/' + ids[i] + '/image"]:not([data-rfx-pic])');
+        }
+        el.textContent = sel.join(",\n") + " { opacity: 0 !important; }";
+    }
+
+    /* Every face on the page. `force` redraws even what looks current: the
+       event changed what "current" means. */
+    function refractPicSweep(force) {
+        if (!refractPics.ready) { return; }
+        var imgs = document.getElementsByClassName("performer-card-image");
+        for (var i = 0; i < imgs.length; i++) {
+            if (imgs[i].tagName === "IMG") { refractPicImg(imgs[i], force); }
+        }
+        var faces = document.querySelectorAll(REFRACT_PIC_FACES);
+        for (var f = 0; f < faces.length; f++) { refractPicImg(faces[f], force); }
+        var roots = document.querySelectorAll(".refract-pp[data-pid]");
+        for (var j = 0; j < roots.length; j++) {
+            if (force) {
+                var fr = roots[j].querySelector(".refract-pp-front");
+                if (fr && fr._rfxPicSig) { fr._rfxPicSig = "?"; }
+            }
+            refractPicStageFront(roots[j]);
+        }
+        if (!force) { return; }
+        var backs = document.querySelectorAll(".refract-card-back");
+        for (var k = 0; k < backs.length; k++) {
+            var a = backs[k]._rfxPicArgs;
+            if (a) { refractPicPaintBack(backs[k], a[0], a[1]); }
+        }
+        var bimgs = document.querySelectorAll(".refract-pp-backimg");
+        for (var n = 0; n < bimgs.length; n++) {
+            var b = bimgs[n]._rfxPicArgs;
+            if (!b) { continue; }
+            var portrait = b[2];
+            refractPicStageBack(bimgs[n], refractBackImageUrl(portrait, b[1]), b[0], b[1], portrait);
+        }
+    }
+
+    /* The boot request: the performers with a stored front, and nobody
+       else. Stash 0.32 cannot return one custom field (`custom_fields` is
+       the whole map or nothing), so the answer is shaped by filters
+       instead, three of them in one request (Stash's OR of two
+       custom-field criteria drops the second, measured on 0.32):
+
+         f  a front and no back                    id custom_fields
+         g  a front and a back that is not a file  id custom_fields
+         x  a front and a back from a file         id only
+
+       A back from a file IS its picture, a data URL of a hundred kilobytes
+       or more, so a performer in x is named and no more: their card waits
+       and their fields are fetched (`refractPicLazy`) only when one of
+       their cards is on screen. NOT_NULL sits beside EXCLUDES on purpose:
+       on 0.28 EXCLUDES alone also drops every performer without the field.
+       Measured on the review library (0.32): 413 KB before, 1.3 KB now.
+       Stash before 0.28 has no custom fields and rejects the filter
+       outright: no crops there, and nothing else is affected. */
+    function refractPicLoad() {
+        var part = function (alias, crit, fields) {
+            return " " + alias + ": findPerformers(filter: { per_page: -1 }, performer_filter: { custom_fields: [" +
+                crit.join(", ") + "] }) { performers { " + fields + " } }";
+        };
+        var c = function (field, mod, val) {
+            return '{ field: "' + field + '", modifier: ' + mod + (val ? ', value: ["' + val + '"]' : "") + " }";
+        };
+        var F = REFRACT_FRONT_FIELD, B = BACK_OVERRIDE_FIELD;
+        var q = "query RefractCardPicturesBoot {" +
+            part("f", [c(F, "NOT_NULL"), c(B, "IS_NULL")], "id custom_fields") +
+            part("g", [c(F, "NOT_NULL"), c(B, "NOT_NULL"), c(B, "EXCLUDES", "data:")], "id custom_fields") +
+            part("x", [c(F, "NOT_NULL"), c(B, "INCLUDES", "data:")], "id") + " }";
+        /* A server that is slow to answer does not keep the cards hidden:
+           after a moment they draw as they always have, and a late answer
+           still crops them. */
+        var late = setTimeout(function () {
+            if (refractPics.ready) { return; }
+            refractPics.ready = true;
+            refractPicSheet();
+            refractPicSweep(true);
+        }, 1500);
+        gqlWithVars(q, {}).then(function (res) {
+            var data = (res && res.data) || {};
+            var list = ((data.f && data.f.performers) || []).concat((data.g && data.g.performers) || []);
+            var i, id;
+            for (i = 0; i < list.length; i++) {
+                id = String(list[i].id);
+                if (refractPics.recs[id] && refractPics.recs[id].ev) { continue; }
+                var cf = list[i].custom_fields || {};
+                var f = refractPicFront(cf[REFRACT_FRONT_FIELD]), b = refractPicBack(cf[BACK_OVERRIDE_FIELD]);
+                if (f || b) { refractPics.recs[id] = { front: f, back: b, ev: false }; }
+            }
+            var xs = (data.x && data.x.performers) || [];
+            for (i = 0; i < xs.length; i++) {
+                id = String(xs[i].id);
+                if (!/^\d+$/.test(id) || refractPics.recs[id]) { continue; }
+                refractPics.recs[id] = { front: null, back: null, ev: false, lazy: true };
+            }
+            refractPicHintWrite();
+        })["catch"](function () { /* no crops, and the cards draw as they always have */ }).then(function () {
+            clearTimeout(late);
+            refractPics.ready = true;
+            refractPicSheet();
+            refractPicSweep(true);
+        });
+    }
+
+    /* A performer in the boot answer's x: a front, and a back from a file
+       that keeps their custom fields out of it. Asked for when one of their
+       cards is on screen, all such performers on screen in one request. */
+    function refractPicLazy(pid) {
+        var r = refractPics.recs[pid];
+        if (!r || !r.lazy || refractPics.lazy[pid] || !/^\d+$/.test(pid)) { return; }
+        refractPics.lazy[pid] = 1;
+        if (refractPics.lazyTimer) { return; }
+        refractPics.lazyTimer = setTimeout(function () {
+            refractPics.lazyTimer = 0;
+            var ids = [], k, i;
+            for (k in refractPics.lazy) {
+                if (Object.prototype.hasOwnProperty.call(refractPics.lazy, k) && refractPics.lazy[k] === 1) {
+                    refractPics.lazy[k] = 2;
+                    ids.push(k);
+                }
+            }
+            if (!ids.length) { return; }
+            var q = "query RefractCardPicturesFronts {";
+            for (i = 0; i < ids.length; i++) { q += " p" + ids[i] + ': findPerformer(id: "' + ids[i] + '") { id custom_fields }'; }
+            q += " }";
+            gqlWithVars(q, {}).then(function (res) {
+                var data = (res && res.data) || {};
+                for (var j = 0; j < ids.length; j++) {
+                    var cur = refractPics.recs[ids[j]], p = data["p" + ids[j]];
+                    if (!cur || !cur.lazy || !p) { continue; }
+                    var cf = p.custom_fields || {};
+                    refractPics.recs[ids[j]] = { front: refractPicFront(cf[REFRACT_FRONT_FIELD]),
+                        back: refractPicBack(cf[BACK_OVERRIDE_FIELD]), ev: false };
+                }
+            })["catch"](function () { /* drawn as Stash draws them */ }).then(function () {
+                for (var j = 0; j < ids.length; j++) {
+                    var cur = refractPics.recs[ids[j]];
+                    if (cur && cur.lazy) { refractPics.recs[ids[j]] = { front: null, back: null, ev: false }; }
+                }
+                refractPicSheet();
+                refractPicSweep(true);
+            });
+        }, 0);
+    }
+
+    (function refractPicBoot() {
+        try {
+            refractPicSheet();
+            refractPicLoad();
+            /* The moment a card's picture is in, before it is painted: load
+               does not bubble, but it does capture. */
+            var onLoad = function (e) {
+                var t = e.target;
+                if (t && t.tagName === "IMG" && (t.classList.contains("performer-card-image") ||
+                        (t.parentNode && t.parentNode.classList && t.parentNode.classList.contains("refract-sp-face")))) {
+                    try { refractPicImg(t, true); } catch (err) { /* the card draws as Stash draws it */ }
+                }
+            };
+            document.addEventListener("load", onLoad, true);
+            document.addEventListener("error", onLoad, true);
+            window.addEventListener("refract:card-pictures", function (e) {
+                var d = e && e.detail;
+                if (!d || d.id == null) { return; }
+                /* Wins over callers' custom fields until they move on from
+                   what they held now (refractPicHeard). */
+                var seen = refractPics.seen[String(d.id)];
+                refractPics.recs[String(d.id)] = { front: refractPicFront(d.front), back: refractPicBack(d.back), ev: true,
+                    sig: refractPicValSig(d.front, d.back), base: seen ? refractPicValSig(seen[0], seen[1]) : null, raw: null };
+                refractPicSheet();
+                refractPicSweep(true);
+            });
+            /* For Refract's own performer page, whose card turns over by
+               changing the picture it hands Stash's card: it calls this in a
+               layout effect, so the turned face is drawn before it is seen. */
+            window.__refractCardPictures = {
+                paint: function (root, cf) {
+                    if (root && cf !== undefined) { root._rfxPicCf = (cf && typeof cf === "object") ? cf : null; }
+                    var imgs = (root && root.querySelectorAll) ? root.querySelectorAll("img.performer-card-image") : [];
+                    for (var i = 0; i < imgs.length; i++) { refractPicImg(imgs[i], false); }
+                },
+                front: function (id) { return refractPicFrontOf(id, null); },
+                back: function (id) { return refractPicBackOf(id, null); }
+            };
+        } catch (e) { /* the cards draw as they always have */ }
+    })();
 
     function isCardBackExplicit() {
         if (!REFRACT_CARDBACK_EXPLICIT_ENABLED) { return false; }
@@ -13664,7 +14295,7 @@
         var psrc = pimg ? (pimg.getAttribute("src") || "") : "";
         if (psrc && fill.getAttribute("data-shot") !== psrc) {
             fill.setAttribute("data-shot", psrc);
-            header.style.setProperty("--refract-ph-shot", 'url("' + psrc.replace(/"/g, "%22") + '")');
+            header.style.setProperty("--refract-ph-shot", refractCssBgUrl(psrc));
         } else if (!psrc && fill.hasAttribute("data-shot")) {
             fill.removeAttribute("data-shot");
             header.style.removeProperty("--refract-ph-shot");
@@ -16117,6 +16748,43 @@
                 + ' (class="' + (svgs[s].getAttribute("class") || "") + '")';
         }
         return null;
+    }
+
+    /* Is Ascension installed? Its navbar button is there on every page,
+       Settings included, and its rank badge on a card is the older signal
+       (refract-has-ascension). Either one is Ascension having drawn
+       something, which is the test this file uses for a plugin. */
+    function refractAscensionPresent() {
+        try {
+            return document.body.classList.contains("refract-has-ascension")
+                || !!document.getElementById("plugin_hon");
+        } catch (e) { return false; }
+    }
+
+    /* Does any performer still hold Ascension's history? With Ascension
+       disabled or removed its two custom fields stay on the performers, and
+       Stash shows them as raw JSON under the Ascension heading. Settings asks
+       this only when Ascension is not present, once per session: a count,
+       no rows. On a Stash before 0.28 the filter does not exist, the query
+       fails and the answer is no, which is right there: no custom fields,
+       nothing to hide. Any failure is asked again on the next visit. */
+    var refractAscDataAnswer = null;
+    var refractAscDataAsk = null;
+    function refractAscensionDataStored() {
+        if (!refractAscDataAsk) {
+            refractAscDataAsk = gql('query { findPerformers(filter: { per_page: 0 }, performer_filter: {'
+                + ' custom_fields: [{ field: "hotornot_stats", modifier: NOT_NULL }],'
+                + ' OR: { custom_fields: [{ field: "performer_record", modifier: NOT_NULL }] } }) { count } }'
+            ).then(function (res) {
+                var f = res && res.data && res.data.findPerformers;
+                refractAscDataAnswer = !!(f && f.count > 0);
+                return refractAscDataAnswer;
+            }, function () {
+                refractAscDataAsk = null;
+                return false;
+            });
+        }
+        return refractAscDataAsk;
     }
 
     function integrateAscensionBadges() {
@@ -22909,6 +23577,7 @@
             try { injectStudioName(); } catch (e) {}
             try { applyStudioTextPrefix(); } catch (e) {}
             try { applyPerformerBackControl(); } catch (e) {}
+            try { refractCardPicturesTiles(); } catch (e) {}
             try { applyBackClasses(); } catch (e) {}
             try { refractEnforceViewModes(); } catch (e) {}
             try { injectTaggerSearchClose(); } catch (e) {}
@@ -22931,6 +23600,7 @@
             try { setupOCounterLongPress(); } catch (e) {}
             try { injectMarkerSeeAllButton(); } catch (e) {}
             try { injectPerformerCardFlip(); } catch (e) {}
+            try { refractPicSweep(); } catch (e) {}
             try { tagBulkDateInputGroups(); } catch (e) {}
             try { setupVideoFilterSwatches(); } catch (e) {}
             try { injectEntityScope(); } catch (e) {}
@@ -23006,6 +23676,22 @@
             if (card) card.classList.remove(classFor(hit));
         }, true);
     })();
+
+    /* What Refract's own top bar (topbar/dist/refract-topbar.js, loaded
+       after this file) takes from here: the settings sync, Stash's router,
+       the library list the phone dock uses, and the custom logo. */
+    try {
+        window.__refractTopBarBridge = {
+            v: 1,
+            sync: scheduleServerSync,
+            navigate: refractNavigate,
+            onSynced: refractOnSettingsSynced,
+            items: MOBILE_NAV_ITEMS,
+            icons: MOBILE_NAV_ICONS,
+            logo: getStoredLogoUrl
+        };
+        refractTopBarChanged();
+    } catch (e) { /* ignore */ }
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", boot);

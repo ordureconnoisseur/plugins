@@ -1,6 +1,6 @@
 name: Refract Theme
 description: Liquid-glass theme for Stash. Frosted glass panels, floating navbar, dark base, configurable accent.
-version: 1.25.4
+version: 1.26.0
 url: https://github.com/ordureconnoisseur/stash-refract
 ui:
   assets:
@@ -18,6 +18,8 @@ ui:
     - pages-studio/dist/refract-studio.js
     - pages-create/dist/refract-create.js
     - pages-tagger/dist/refract-tagger.js
+    - pages-cardpics/dist/refract-cardpics.js
+    - topbar/dist/refract-topbar.js
   css:
     - css/01_tokens.css
     - css/02_navbar.css
@@ -47,6 +49,7 @@ ui:
     - pages-studio/dist/refract-studio.css
     - pages-create/dist/refract-create.css
     - pages-tagger/dist/refract-tagger.css
+    - pages-cardpics/dist/refract-cardpics.css
 settings:
   accent:
     displayName: Accent colour

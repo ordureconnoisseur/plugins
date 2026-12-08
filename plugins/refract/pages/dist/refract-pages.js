@@ -56,18 +56,18 @@
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
   }
-  const announced = {};
+  const announced$1 = {};
   function announceOnce(what) {
-    if (announced[what]) return;
-    announced[what] = true;
+    if (announced$1[what]) return;
+    announced$1[what] = true;
     try {
       console.info("[refract-pages] " + what);
     } catch {
     }
   }
   function warnOnce(what, err) {
-    if (announced["warn:" + what]) return;
-    announced["warn:" + what] = true;
+    if (announced$1["warn:" + what]) return;
+    announced$1["warn:" + what] = true;
     try {
       if (err === void 0) console.warn("[refract-pages] " + what);
       else console.warn("[refract-pages] " + what, err);
@@ -597,6 +597,40 @@
       open ? "Show fewer" : "Show all " + aliases.length
     ));
   };
+  function cardPictures() {
+    const api = window.RefractCardPictures;
+    return api && typeof api.mountTiles === "function" ? api : null;
+  }
+  const CardPicturesSlot = ({ pid, image }) => {
+    const ref = useRef(null);
+    const handle = useRef(null);
+    const props = useRef({ pid, image });
+    props.current = { pid, image };
+    useEffect(() => {
+      const mount = () => {
+        const el = ref.current;
+        const api = cardPictures();
+        if (!el || !api || handle.current) return;
+        try {
+          handle.current = api.mountTiles(el, props.current);
+        } catch {
+          handle.current = null;
+        }
+      };
+      mount();
+      const onReady = () => mount();
+      window.addEventListener("refract:card-pictures-ready", onReady);
+      return () => {
+        window.removeEventListener("refract:card-pictures-ready", onReady);
+        if (handle.current) handle.current.unmount();
+        handle.current = null;
+      };
+    }, []);
+    useEffect(() => {
+      if (handle.current) handle.current.update({ pid, image });
+    }, [pid, image]);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-cardpics", ref });
+  };
   const HeartIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 512 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M225.8 468.2l-2.5-2.3L48.1 303.2C17.4 274.7 0 234.7 0 192.8l0-3.3c0-70.4 50-130.8 119.2-144 39.1-7.4 79.4 .9 109.4 22.8c12.2 8.9 19.4 18.2 27.4 28.5 8-10.3 15.3-19.6 27.4-28.5 30-21.9 70.3-30.2 109.4-22.8C462 53.5 512 113.9 512 184.3l0 3.5c0 41.9-17.4 81.9-48.1 110.4L289.6 466c-.8 .8-1.7 1.5-2.5 2.3-9.5 8.8-22 13.7-35 13.7s-25.5-4.9-35-13.7z" }));
   const PhotoFlipIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("rect", { x: "2", y: "5", width: "8", height: "14", rx: "1.5", fill: "currentColor" }), /* @__PURE__ */ R.createElement(
     "rect",
@@ -643,6 +677,10 @@
   function ownPerformerPageEnabled() {
     return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
   }
+  const HIDE_ASCENSION_HISTORY_KEY = "refract.hideAscensionHistory";
+  function ascensionHistoryHidden() {
+    return readSetting(HIDE_ASCENSION_HISTORY_KEY) === "1";
+  }
   const BACK_FIELD = "refract_back";
   const BACK_SRC_KEY = "refract.cbSrc";
   function backSourcePref() {
@@ -685,9 +723,58 @@
     }
   })();
   const useApolloQuery$1 = apollo$1 && apollo$1.useQuery;
+  const CARD_PICTURES_EVENT = "refract:card-pictures";
+  const announced = {};
+  const seen = {};
+  const hearers = /* @__PURE__ */ new Set();
+  const pathOf = (raw) => backOverride({ [BACK_FIELD]: raw }) || "";
+  try {
+    window.addEventListener(CARD_PICTURES_EVENT, (e) => {
+      const d = e.detail;
+      if (!d || d.id == null) return;
+      const id = String(d.id);
+      const back = d.back == null ? null : d.back;
+      announced[id] = {
+        back,
+        path: pathOf(back),
+        base: Object.prototype.hasOwnProperty.call(seen, id) ? pathOf(seen[id]) : null
+      };
+      hearers.forEach((fn) => fn(id));
+    });
+  } catch {
+  }
+  function newsFor(id, cf) {
+    const raw = cf ? cf[BACK_FIELD] : void 0;
+    if (cf) seen[id] = raw;
+    const news = announced[id];
+    if (!news || !cf) return news;
+    const path = pathOf(raw);
+    let moved;
+    if (news.base === null) {
+      moved = path === news.path;
+      if (!moved) news.base = path;
+    } else {
+      moved = path !== news.base;
+    }
+    if (!moved) return news;
+    delete announced[id];
+    return void 0;
+  }
   function useBackPhoto(performer, armed) {
     const portrait = performer.image_path || null;
-    const override = backOverride(performer.custom_fields);
+    const [, heard] = useState(0);
+    useEffect(() => {
+      const mine = String(performer.id);
+      const fn = (id) => {
+        if (id === mine) heard((n) => n + 1);
+      };
+      hearers.add(fn);
+      return () => {
+        hearers.delete(fn);
+      };
+    }, [performer.id]);
+    const news = newsFor(String(performer.id), performer.custom_fields);
+    const override = news ? backOverride({ [BACK_FIELD]: news.back }) : backOverride(performer.custom_fields);
     const pref = backSourcePref();
     const needsQuery = !override && pref !== "portrait" && !!backDocument && !!useApolloQuery$1;
     const result = useApolloQuery$1 ? useApolloQuery$1(backDocument, {
@@ -862,6 +949,16 @@
       () => face === "back" && back.url && back.url !== performer.image_path ? { ...performer, image_path: back.url } : performer,
       [performer, face, back.url]
     );
+    const fields = performer.custom_fields;
+    useLayoutEffect(() => {
+      const slot = slotRef.current;
+      const api = window.__refractCardPictures;
+      if (!slot || !api || typeof api.paint !== "function") return;
+      try {
+        api.paint(slot, fields && typeof fields === "object" ? fields : void 0);
+      } catch {
+      }
+    }, [face, shown, fields]);
     const [cardEl, setCardEl] = useState(null);
     useLayoutEffect(() => {
       const slot = slotRef.current;
@@ -1026,7 +1123,7 @@
       },
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
-    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name", ref: nameRef }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-cardcol" }, /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement(CardPicturesSlot, { pid: String(performer.id), image: performer.image_path || null })), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name", ref: nameRef }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
       FavouriteButton,
       {
         id: performer.id,
@@ -1034,11 +1131,31 @@
       }
     ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), /* @__PURE__ */ R.createElement("div", { className: "performer-head refract-pr-plugin-head" }, /* @__PURE__ */ R.createElement("h2", { hidden: true }, performer.name)), standing, quality, children));
   };
+  const STORAGE_KEYS = ["refract_front", "refract_back"];
+  const ASCENSION_KEYS = ["hotornot_stats", "performer_record"];
   function hasCustomFields(values) {
     try {
-      return !!values && Object.keys(values).length > 0;
+      return !!values && Object.keys(values).some((key) => STORAGE_KEYS.indexOf(key) < 0);
     } catch {
       return false;
+    }
+  }
+  function slotFields(values) {
+    if (!values) return null;
+    if (!ascensionHistoryHidden()) return values;
+    try {
+      const kept = {};
+      let dropped = false;
+      Object.keys(values).forEach((key) => {
+        if (ASCENSION_KEYS.indexOf(key) >= 0) {
+          dropped = true;
+          return;
+        }
+        kept[key] = values[key];
+      });
+      return dropped ? kept : values;
+    } catch {
+      return values;
     }
   }
   const ExtensionSlot = ({
@@ -1230,6 +1347,7 @@
     if (!TagLink || !tags.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "performer" }))));
   };
+  const PluginTagsSlot = () => /* @__PURE__ */ R.createElement("div", { className: "detail-container refract-pr-plugin-tags" });
   const ARM_MS = 1e3;
   const claimed = {};
   let original;
@@ -1737,15 +1855,15 @@
     useEffect(() => {
       if (!active) return void 0;
       if (typeof MutationObserver === "undefined") return void 0;
-      let seen = present(selector);
+      let seen2 = present(selector);
       let finished = false;
       const check = () => {
         if (finished) return;
         if (present(selector)) {
-          seen = true;
+          seen2 = true;
           return;
         }
-        if (!seen) return;
+        if (!seen2) return;
         finished = true;
         observer.disconnect();
         done();
@@ -1967,7 +2085,8 @@
     }, [performer.name, owned]);
     const tags = performer.tags || [];
     const { scored, plain: plain2 } = splitTags(tags);
-    const extension = hasCustomFields(performer.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields }) : null;
+    const fields = slotFields(performer.custom_fields);
+    const extension = hasCustomFields(fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: fields }) : null;
     const sparse = !portraitPath(performer.image_path) && !buildTiles(performer).length && !extension && !tags.length && !(performer.details || "").trim() && !(performer.alias_list || []).filter(Boolean).length;
     return /* @__PURE__ */ R.createElement(
       "div",
@@ -1997,6 +2116,7 @@
         /* @__PURE__ */ R.createElement(CriterionMeters, { scores: scored }),
         /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
         /* @__PURE__ */ R.createElement(TagRow, { tags: plain2 }),
+        /* @__PURE__ */ R.createElement(PluginTagsSlot, null),
         sparse ? /* @__PURE__ */ R.createElement("p", { className: "refract-pr-blank" }, "No details recorded yet. Edit adds them, and Auto tag looks for scenes that match this name.") : null
       ),
       owned ? /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }) : null
