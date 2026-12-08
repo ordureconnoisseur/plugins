@@ -527,7 +527,8 @@
     // browser (`mv.entityNames`), or from one query for those it lacks.
     const NAMES_KEY = 'mv.entityNames';
     const NAMES_MAX = 400;
-    const NAME_QUERY = { performer: 'findPerformer', tag: 'findTag', studio: 'findStudio', group: 'findGroup' };
+    const NAME_QUERY = { performer: 'findPerformer', tag: 'findTag', studio: 'findStudio', group: 'findGroup', like: 'findScene' };
+    const NAME_FIELDS = { like: 'name: title files { basename }' };
     const namesAsked = new Set();
 
     function knownNames() {
@@ -559,7 +560,7 @@
         }
         const found = {};
         await Promise.all([...byKind].map(async ([kind, some]) => {
-            const fields = some.map((k, i) => `n${i}: ${NAME_QUERY[kind]}(id: "${k.split(':')[1]}") { name }`);
+            const fields = some.map((k, i) => `n${i}: ${NAME_QUERY[kind]}(id: "${k.split(':')[1]}") { ${NAME_FIELDS[kind] || 'name'} }`);
             let data = null;
             try {
                 const r = await fetch('/graphql', {
@@ -569,7 +570,7 @@
                 data = (await r.json())?.data || null;
             } catch {}
             some.forEach((k, i) => {
-                const name = data?.['n' + i]?.name;
+                const name = data?.['n' + i]?.name || data?.['n' + i]?.files?.[0]?.basename;
                 if (name) found[k] = name;
             });
         }));
@@ -641,6 +642,7 @@
             if (!name && /^\d+$/.test(String(id))) missing.push(kind + ':' + id);
             return name || fallback;
         };
+        if (f.likeId) add('like', named('like', f.likeId, 'a scene'));
         if (f.performerId) add('performer', named('performer', f.performerId, 'Performer'));
         if (f.tagId) add('tag', named('tag', f.tagId, '...'));
         if (f.studioId) add('studio', named('studio', f.studioId, '...'));
@@ -666,7 +668,8 @@
     function filterName(f, missing) {
         const parts = filterParts(f, missing);
         const shown = parts.map(p => {
-            return p.kind === 'tag' ? `Tag: ${p.name}`
+            return p.kind === 'like' ? `Similar to ${p.name}`
+                : p.kind === 'tag' ? `Tag: ${p.name}`
                 : p.kind === 'studio' ? `Studio: ${p.name}`
                 : p.kind === 'group' ? `Group: ${p.name}`
                 : p.kind === 'search' ? `Search: ${p.name}`

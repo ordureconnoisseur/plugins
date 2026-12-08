@@ -1,6 +1,6 @@
 name: Stash Multiview
 description: Put scenes and live search filters on a wall and watch up to 16 at once. Moving tiles go on through the scenes a search matches.
-version: 3.17.0
+version: 3.17.1
 url: https://github.com/ordureconnoisseur/stash-multiview
 ui:
   assets:

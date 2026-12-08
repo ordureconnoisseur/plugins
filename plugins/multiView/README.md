@@ -70,6 +70,7 @@ A moving tile's label says what it follows, with the scene's title under it in s
 | Label | Follows |
 |---|---|
 | The performer's name, **Tag: Outdoor**, or **Studio:** and the studio's name | A performer, tag or studio (from **More of** or **+ Add**, or **Shuffled** from the **Multiview** button on its page) |
+| **Similar to** and a scene's title | Scenes like that one (**Similar scenes** in **More of**, see [Similar Scenes](#similar-scenes)) |
 | **Search: beach** | A search by text |
 | **Rating over 4 stars** | A filter from a list in Stash, in words |
 | **Any scene** | **+ Add** with nothing picked to follow |
@@ -126,10 +127,10 @@ The wall is shared across tabs: a change on one shows on the others at once.
 | Volume button | Open the tile's volume slider |
 | Mute All (top bar) | Mute / unmute all scenes simultaneously |
 | **⏮** button | Back to the start of the scene. On a moving tile, in the first 3 seconds (so also when pressed twice), back to the scene it showed before, as in a music player |
-| **⏭** button | On a moving tile: go on to the next scene. Greyed on your picks, which stay on their scene |
+| **⏭** button | On a moving tile: go on to the next scene. Greyed on your picks, which stay on their scene. **Hold it** or **Shift+click** it on any tile for a scene like this one (see [Similar Scenes](#similar-scenes)) |
 | **O** button | Increment the scene's O counter |
 | Loop button | Set the loop start, then the loop end, then clear (see [A/B Loops](#ab-loops)) |
-| **⋯** button | Tile menu: Keep this scene, Rotate, Flip, Another tile of this scene, More of and Remove tile (see [Tile Menu](#tile-menu)) |
+| **⋯** button | Tile menu: Keep this scene, Rotate, Flip, More of and Remove tile (see [Tile Menu](#tile-menu)) |
 | **O All** (top bar) | Add an O to every scene on the wall (see [Undo](#undo)) |
 | **✕** button | Take the tile off the wall |
 | Pause All (top bar) | Play / pause all scenes simultaneously |
@@ -139,7 +140,8 @@ The wall is shared across tabs: a change on one shows on the others at once.
 | Settings (top bar) | Quality and display preferences |
 | **Undo** (note at the bottom) | Undo the last ✕, swap, Add, Replace, Next all or O All (see [Undo](#undo)) |
 | `F` key | Full screen |
-| `A` / `B` keys | Mark the loop start / end on the tile under the cursor |
+| `A` / `B` keys | Mark the loop start / end on the tile under the cursor. `Shift+A`: another tile of this scene, its loop starting here |
+| `N` key | A scene like this one on the tile under the cursor |
 | `L` key | Clear the loop on the tile under the cursor |
 | `←` / `→` keys | Step the tile under the cursor back / forward |
 | `R` key | Rotate the tile under the cursor |
@@ -202,7 +204,9 @@ Once a range is set:
 - The tile restarts from **A** every time it reaches **B**, forever, independent of every other tile
 - Only marking **A** loops from there to the end of the scene, so you can set a start and refine the end later
 
-Loops are saved per tile in your browser and come back when you reopen the player, so a wall you set up once can be reopened as-is. The same scene on two tiles (see **Another tile of this scene** in the [Tile Menu](#tile-menu)) keeps a loop for each, and each loop stays with its tile when you drag the tiles round. A looping tile always reopens at **A** rather than at a saved resume position. **Settings → Saved A/B Loops** shows how many loops are saved and can clear them all at once.
+To loop another part of the same scene, press the **+** at the end of the loop's range (`0:41 - 1:12 +`). It adds a tile of the same scene after this one, starting where this loop ends, for a loop of its own: mark its **A** and **B** there. **`Shift+A`** over a tile does the same in one go: a new tile of the scene with its loop starting at the current position. Either is undone with **Undo** in the note at the bottom, and does nothing on a full wall (16).
+
+Loops are saved per tile in your browser and come back when you reopen the player, so a wall you set up once can be reopened as-is. The same scene on two tiles keeps a loop for each, and each loop stays with its tile when you drag the tiles round. A looping tile always reopens at **A** rather than at a saved resume position. **Settings → Saved A/B Loops** shows how many loops are saved and can clear them all at once.
 
 A loop is for staying, so setting one on a moving tile keeps its scene first, as **Keep this scene** does, with the note "Kept this scene for its loop." **Undo** there clears the loop and lets the tile move on again.
 
@@ -222,9 +226,15 @@ The **⋯** button on each tile opens its menu, for the things you do less often
 - On a tile too narrow for its row: its **O** and its loop.
 - **Keep this scene** (moving tiles only): the tile stops moving on and stays on the scene it shows, as one of your picks. **Undo** in the note at the bottom lets it move on again.
 - **Rotate** and **Flip** (see below).
-- **Another tile of this scene** (not on image clips) adds a tile after this one with the same scene, starting where this one is, so you can loop two stretches of one scene side by side. On a moving tile it keeps the scene first. It is greyed when the wall is full (16), and **Undo** in the note at the bottom takes the new tile off again.
-- **More of** lists the scene's performers, studio, groups and tags. Tap a name and this tile follows it: it plays on, and when the scene ends it goes on through that name's scenes. On an image clip, one of their scenes takes the clip's place at once. The **+** at the end of a row adds a new tile after this one that follows the name instead, and is greyed when the wall is full (16). Either is saved with the wall, and **Undo** in the note at the bottom puts it back.
+- **More of** shows the scene's performers (with their photos), studio (with its logo), groups and tags as chips, first of all **Similar scenes** (see [Similar Scenes](#similar-scenes)). Tap one and this tile follows it: it plays on, and when the scene ends it goes on through that name's scenes. On an image clip, one of their scenes takes the clip's place at once. The **+** at the end of a chip adds a new tile after this one that follows it instead, and is greyed when the wall is full (16). Either is saved with the wall, and **Undo** in the note at the bottom puts it back.
 - **Remove tile** at the foot.
+
+### Similar Scenes
+
+A tile can follow **scenes like this one** rather than one performer or tag. Similar scenes share the most with the scene: a performer in common counts most, then its tags, a rare tag far more than one most of your library has, and then its studio. Each next scene is drawn from the closest dozen not on the wall, so a tile doesn't play them in the same order every time, and a copy of the scene itself (the same video from another source) is left out.
+
+- **Similar scenes** at the top of **More of**: tap it and the tile follows scenes like the one it shows, labelled **Similar to** and the scene's title; its **+** adds a new tile that does.
+- **Hold ⏭**, **Shift+click** it, or press **`N`** over a tile: the tile goes on to one scene like what it's showing now. A moving tile keeps following what it followed, and **⏮** goes back as after any **⏭**. On your picks, which have no next scene of their own, the new scene takes the pick's place, with **Undo**.
 
 ### Next all
 
@@ -268,9 +278,10 @@ Every shortcut is **rebindable to a keyboard key _or_ a mouse button**. Open **S
 | Mute / Unmute (hovered) | Middle Click | Acts on the scene under the cursor |
 | Play / Pause (hovered) | _unbound_ | Acts on the scene under the cursor |
 | O counter (hovered) | _unbound_ | Acts on the scene under the cursor |
-| Loop: set A (hovered) | `A` | Marks the loop start at the current position |
+| Loop: set A (hovered) | `A` | Marks the loop start at the current position. With Shift: another tile of this scene, its loop starting there |
 | Loop: set B (hovered) | `B` | Marks the loop end at the current position |
 | Loop: clear (hovered) | `L` | Removes that scene's loop |
+| Next, a similar scene (hovered) | `N` | A scene like the one under the cursor (see [Similar Scenes](#similar-scenes)) |
 | Seek back (hovered) | `←` | Hold the fine modifier for the fine step, the all-tiles modifier to move every tile |
 | Seek forward (hovered) | `→` | As above |
 | Rotate (hovered) | `R` | Turns the picture 90° clockwise |

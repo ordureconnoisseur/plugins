@@ -598,6 +598,47 @@ body.mv-swapping * { cursor: grabbing !important; user-select: none; }
 }
 /* A long list scrolls the menu; nothing in it squeezes to fit. */
 #mv-cell-menu > * { flex-shrink: 0; }
+/* Not on a phone: the menu is the tile. It covers its own tile, moves with
+   it, and scrolls inside it when the tile is small. */
+#mv-cell-menu.mv-cm-in-tile {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    width: auto;
+    padding: 10px;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: rgba(14, 14, 14, 0.9);
+}
+.mv-cm-in-tile > :nth-child(2) { padding-right: 30px; }
+.mv-cm-close {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 1;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 13px;
+    background: #262626;
+    color: #ccc;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+}
+.mv-cm-close:hover { background: #333; color: #fff; }
+.mv-cm-in-tile .mv-cm-row { flex-wrap: wrap; }
+.mv-cm-in-tile .mv-cm-btn { min-width: 0; }
+.mv-cm-in-tile .mv-cm-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* While a tile is its menu, its own buttons and seek bar keep out of the way. */
+.mv-cell:has(> #mv-cell-menu) .mv-cell-overlay,
+.mv-cell:has(> #mv-cell-menu) .mv-seekbar { display: none !important; }
+body.mv-idle #mv-cell-menu,
+body.mv-idle #mv-cell-menu * { cursor: auto !important; }
+body.mv-idle #mv-cell-menu button,
+body.mv-idle #mv-cell-menu a { cursor: pointer !important; }
 .mv-cm-row { display: flex; gap: 6px; margin-bottom: 6px; }
 .mv-cm-btn {
     flex: 1;
@@ -686,6 +727,71 @@ body.mv-swapping * { cursor: grabbing !important; user-select: none; }
 .mv-cm-add.mv-off { opacity: 0.35; cursor: default; }
 .mv-cm-add.mv-off:hover { background: none; color: #999; }
 .mv-cm-add:disabled, .mv-cm-item:disabled { opacity: 0.5; cursor: default; }
+/* More of: each kind's names as chips that wrap, a photo or logo where there is one. */
+.mv-cm-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 4px; }
+.mv-cm-chip {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    border-radius: 13px;
+    background: #262626;
+    border: 1px solid var(--mv-border);
+}
+.mv-cm-chip-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    height: 24px;
+    padding: 0 4px 0 9px;
+    border: none;
+    background: none;
+    color: #ddd;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.mv-cm-chip-main:has(.mv-cm-chip-pic) { padding-left: 2px; }
+.mv-cm-chip-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-cm-chip-main:hover { color: #fff; }
+.mv-cm-chip:hover { border-color: #555; }
+.mv-cm-chip.is-on { border-color: var(--mv-accent); }
+.mv-cm-chip.is-on .mv-cm-chip-main { color: var(--mv-accent); cursor: default; }
+.mv-cm-chip-icon { display: inline-flex; flex-shrink: 0; color: var(--mv-accent); }
+.mv-cm-chip-icon svg { width: 13px; height: 13px; }
+.mv-cm-chip-pic { flex-shrink: 0; width: 20px; height: 20px; object-fit: cover; }
+.mv-cm-chip-pic.is-performer { border-radius: 50%; object-position: 50% 20%; }
+.mv-cm-chip-pic.is-studio { width: auto; max-width: 40px; height: 16px; object-fit: contain; border-radius: 2px; }
+.mv-cm-chip-add {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-left: 1px solid var(--mv-border);
+    border-radius: 0 13px 13px 0;
+    background: none;
+    color: #999;
+    cursor: pointer;
+}
+.mv-cm-chip-add svg { width: 11px; height: 11px; }
+.mv-cm-chip-add:hover { background: var(--mv-accent-tint); color: #fff; }
+.mv-cm-chip-add.mv-off { opacity: 0.35; cursor: default; }
+.mv-cm-chip-add.mv-off:hover { background: none; color: #999; }
+.mv-cm-chip-main:disabled, .mv-cm-chip-add:disabled { opacity: 0.5; cursor: default; }
+/* On a phone, chips are a full finger tall, as the sheet's other rows. */
+.mv-sheet .mv-cm-chip-main, .mv-sheet .mv-cm-chip-add { height: 44px; }
+/* ⏭ held: it fills while the hold counts, then gives a similar scene. */
+.mv-cell-next { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.mv-cell-next.is-holding { animation: mv-hold-next 450ms linear forwards; }
+@keyframes mv-hold-next { from { box-shadow: inset 0 0 0 0 var(--mv-accent-tint); } to { box-shadow: inset 0 0 0 24px var(--mv-accent-tint); } }
+.mv-sheet .mv-cm-chip-main { font-size: 14px; }
+.mv-sheet .mv-cm-chip { border-radius: 22px; }
+.mv-sheet .mv-cm-chip-pic { width: 28px; height: 28px; }
+.mv-sheet .mv-cm-chip-add { width: 40px; border-radius: 0 22px 22px 0; }
 .mv-cm-btn.mv-cm-remove { flex: none; margin-top: 8px; }
 /* Another tile of this scene: a row of its own, under Rotate and Flip. */
 .mv-cm-btn.mv-cm-copy { flex: none; margin-bottom: 6px; }
@@ -900,6 +1006,25 @@ body.mv-swapping * { cursor: grabbing !important; user-select: none; }
 }
 
 .mv-loop-badge svg { width: 11px; height: 11px; flex-shrink: 0; }
+/* Loop another part: the readout's +. */
+.mv-loop-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: 0 -4px 0 1px;
+    padding: 0;
+    border: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0 3px 3px 0;
+    background: none;
+    color: var(--mv-accent);
+    cursor: pointer;
+    pointer-events: auto;
+}
+.mv-loop-more svg { width: 11px; height: 11px; }
+.mv-loop-more:hover { background: var(--mv-accent-tint); color: #fff; }
 
 /* Only meaningful once a range exists. */
 .mv-cell:not(.mv-looping) .mv-loop-badge { display: none; }
