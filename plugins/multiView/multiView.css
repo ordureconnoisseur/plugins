@@ -17,22 +17,439 @@
     --mv-overlay-bg:    rgba(0, 0, 0, 0.65);
 }
 
-/* ── Picking Mode ──────────────────────────────────────────────────────────── */
+/* ── + on cards ───────────────────────────────────────────────────────────── */
+/* The switch in the Multiview panel. Its class is from when it was picking
+   mode. */
 
 body:not(.mv-picking-mode) .mv-add-btn {
     display: none !important;
 }
 
-.mv-picking-toggle-btn svg {
-    width: 14px;
-    height: 14px;
-    vertical-align: -0.125em;
+/* ── The Multiview button ─────────────────────────────────────────────────── */
+/* In Stash's top bar, first of its buttons: the mark, "Multiview", and how
+   many tiles are on the wall. A phone shows the mark and the number. */
+
+.mv-send-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    margin-right: 4px;
 }
 
-.mv-picking-toggle-btn.active {
-    background-color: var(--mv-accent) !important;
+.mv-send-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+.mv-send-word {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.mv-send-count {
+    min-width: 18px;
+    padding: 2px 5px;
+    border-radius: 9px;
+    background: var(--mv-accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.mv-send-count[hidden] { display: none; }
+
+.mv-send-btn[aria-expanded="true"] {
     border-color: var(--mv-accent) !important;
-    color: #fff !important;
+}
+
+@media (max-width: 576px) {
+    .mv-send-word { display: none; }
+}
+
+/* ── The Multiview panel ──────────────────────────────────────────────────── */
+/* Under the button; on a phone a sheet from the bottom, over a scrim. */
+
+#mv-send-panel {
+    position: absolute;
+    z-index: 1060;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(320px, calc(100vw - 16px));
+    padding: 14px;
+    background: var(--mv-chrome-bg);
+    border: 1px solid var(--mv-border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    color: #ddd;
+    font-size: 13px;
+    line-height: 1.4;
+    text-align: left;
+}
+
+#mv-send-panel:focus { outline: none; }
+#mv-send-panel [hidden] { display: none !important; }
+#mv-send-panel p { margin: 0; }
+
+.mv-send-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mv-send-head strong { font-size: 14px; color: #fff; }
+.mv-send-fill { font-size: 12px; color: #999; font-variant-numeric: tabular-nums; }
+
+.mv-send-list { display: flex; flex-direction: column; gap: 12px; }
+
+.mv-send-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mv-send-label { flex-shrink: 0; width: 64px; font-size: 12px; color: #999; }
+.mv-send-from { min-width: 0; color: #fff; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Order: In this order | Shuffled */
+.mv-send-seg {
+    display: flex;
+    flex: 1;
+    border: 1px solid var(--mv-border);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.mv-send-seg button {
+    flex: 1;
+    padding: 5px 6px;
+    background: transparent;
+    border: none;
+    color: #bbb;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.mv-send-seg button + button { border-left: 1px solid var(--mv-border); }
+.mv-send-seg button:hover { color: #fff; }
+.mv-send-seg button[aria-pressed="true"] { background: var(--mv-accent); color: #fff; }
+
+/* Tiles: − 4 +  room for 12 */
+.mv-send-step {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    background: #1e1e1e;
+    border: 1px solid var(--mv-border);
+    border-radius: 6px;
+    color: #ddd;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.mv-send-step:hover { background: #2a2a2a; color: #fff; }
+.mv-send-step:disabled { opacity: 0.35; cursor: default; }
+.mv-send-step:disabled:hover { background: #1e1e1e; color: #ddd; }
+.mv-send-n { min-width: 22px; color: #fff; font-size: 18px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.mv-send-room { margin-left: auto; font-size: 12px; color: #999; white-space: nowrap; }
+
+.mv-send-buttons { display: flex; flex-direction: column; gap: 8px; }
+
+.mv-send-add,
+.mv-send-replace {
+    width: 100%;
+    padding: 8px;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.mv-send-add {
+    background: var(--mv-accent);
+    border: 1px solid var(--mv-accent);
+    color: #fff;
+}
+
+.mv-send-add:hover { background: var(--mv-accent-hover); }
+
+.mv-send-replace {
+    background: transparent;
+    border: 1px solid var(--mv-border);
+    color: #ddd;
+}
+
+.mv-send-replace:hover,
+.mv-send-replace:focus-visible { border-color: var(--mv-accent); color: #fff; }
+
+.mv-send-add.mv-off,
+.mv-send-replace.mv-off,
+.mv-send-add:disabled,
+.mv-send-replace:disabled { opacity: 0.4; cursor: default; }
+.mv-send-add.mv-off:hover { background: var(--mv-accent); }
+.mv-send-replace.mv-off:hover { border-color: var(--mv-border); color: #ddd; }
+
+.mv-send-full {
+    padding: 8px 10px;
+    border: 1px dashed var(--mv-border);
+    border-radius: 6px;
+    font-size: 12px;
+    color: #ccc;
+}
+
+.mv-send-hint,
+.mv-send-cards { font-size: 12px; color: #999; }
+.mv-send-cards strong { color: #ddd; }
+
+.mv-send-note { font-size: 12px; color: #ccc; }
+.mv-send-note.is-error { color: #f87171; }
+
+.mv-send-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--mv-border);
+}
+
+/* + on cards, a switch. */
+.mv-send-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    background: none;
+    border: none;
+    color: #ddd;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.mv-send-knob {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: #444;
+    transition: background 0.15s;
+}
+
+.mv-send-knob::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+}
+
+.mv-send-switch[aria-checked="true"] .mv-send-knob { background: var(--mv-accent); }
+.mv-send-switch[aria-checked="true"] .mv-send-knob::after { transform: translateX(12px); }
+
+.mv-send-open {
+    padding: 4px 0;
+    background: none;
+    border: none;
+    color: var(--mv-accent);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.mv-send-open:hover { text-decoration: underline; }
+
+#mv-send-panel button:focus-visible {
+    outline: 2px solid var(--mv-accent);
+    outline-offset: 2px;
+}
+
+/* A phone: a sheet, with rows a finger can hit. */
+/* This scene (or clip): onto the wall, or off it. */
+.mv-send-this {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--mv-border);
+    border-radius: 8px;
+}
+.mv-send-this-what { flex: 1; min-width: 0; color: #fff; font-weight: 600; }
+.mv-send-this-btn {
+    flex-shrink: 0;
+    min-height: 32px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 6px;
+    background: var(--mv-accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mv-send-this-btn:hover { background: var(--mv-accent-hover); }
+.mv-send-this-btn.is-on { background: transparent; border: 1px solid var(--mv-border); color: #ddd; }
+.mv-send-this-btn.is-on:hover { border-color: var(--mv-accent); color: #fff; }
+
+/* What is on the wall, each with a button to take it off. */
+.mv-send-wall { display: flex; flex-direction: column; gap: 6px; }
+.mv-send-tiles-on {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 216px;
+    overflow-y: auto;
+    border-top: 1px solid var(--mv-border);
+}
+.mv-send-tiles-on li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    border-bottom: 1px solid var(--mv-border);
+}
+.mv-send-on-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ddd; }
+.mv-send-on-x {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #999;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+.mv-send-on-x:hover { background: #2a2a2a; color: #fff; }
+
+#mv-send-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 1059;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+#mv-send-panel.mv-sheet {
+    position: fixed;
+    top: auto;
+    left: 0 !important;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 85vh;
+    overflow-y: auto;
+    gap: 14px;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+    border-bottom: none;
+    font-size: 15px;
+}
+
+.mv-sheet .mv-send-head strong { font-size: 16px; }
+.mv-sheet .mv-send-fill,
+.mv-sheet .mv-send-label,
+.mv-sheet .mv-send-room,
+.mv-sheet .mv-send-hint,
+.mv-sheet .mv-send-cards,
+.mv-sheet .mv-send-note,
+.mv-sheet .mv-send-full { font-size: 14px; }
+.mv-sheet .mv-send-label { width: 76px; }
+.mv-sheet .mv-send-seg button { min-height: 44px; font-size: 14px; }
+.mv-sheet .mv-send-step { width: 44px; height: 44px; font-size: 20px; }
+.mv-sheet .mv-send-add,
+.mv-sheet .mv-send-replace { min-height: 44px; font-size: 15px; }
+.mv-sheet .mv-send-switch,
+.mv-sheet .mv-send-open { min-height: 44px; font-size: 15px; }
+.mv-sheet .mv-send-this-btn { min-height: 44px; font-size: 15px; }
+.mv-sheet .mv-send-tiles-on { max-height: 40vh; }
+.mv-sheet .mv-send-tiles-on li { min-height: 44px; }
+.mv-sheet .mv-send-on-x { width: 44px; height: 44px; }
+
+/* ── The note ─────────────────────────────────────────────────────────────── */
+/* Bottom right: what the panel did, with Undo and Open the wall. */
+
+#mv-toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 10px 10px 10px 16px;
+    background: var(--mv-chrome-bg);
+    border: 1px solid var(--mv-border);
+    border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    color: #ddd;
+    font-size: 13px;
+}
+
+.mv-toast-text { flex: 1 1 200px; min-width: 0; }
+
+.mv-toast-undo,
+.mv-toast-open {
+    flex-shrink: 0;
+    padding: 5px 12px;
+    background: var(--mv-accent);
+    border: none;
+    border-radius: 6px;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.mv-toast-open,
+.mv-toast-open:hover { color: #fff; text-decoration: none; }
+
+.mv-toast-undo:hover,
+.mv-toast-open:hover { background: var(--mv-accent-hover); }
+
+.mv-toast-close {
+    flex-shrink: 0;
+    margin-left: auto;
+    background: transparent;
+    border: none;
+    color: #888;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.mv-toast-close:hover { color: #fff; }
+
+@media (max-width: 576px) {
+    #mv-toast {
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        max-width: none;
+        font-size: 14px;
+    }
+    /* The words on a line of their own, the buttons under them. */
+    .mv-toast-text { flex-basis: 100%; }
+    .mv-toast-undo,
+    .mv-toast-open { min-height: 40px; }
+    .mv-toast-close { min-width: 40px; min-height: 40px; }
 }
 
 /* ── Card add buttons ──────────────────────────────────────────────────────── */
@@ -82,6 +499,8 @@ body:not(.mv-picking-mode) .mv-add-btn {
 
 .scene-card:hover .mv-add-btn,
 .scene-card:focus-within .mv-add-btn,
+.image-card:hover .mv-add-btn,
+.image-card:focus-within .mv-add-btn,
 .mv-add-btn:focus-visible,
 .mv-add-btn.mv-queued {
     opacity: 1;
@@ -117,136 +536,4 @@ body:not(.mv-picking-mode) .mv-add-btn {
     background-color: var(--mv-accent) !important;
     border-color: var(--mv-accent) !important;
     color: #fff !important;
-}
-
-/* ── Standalone picking toggle (shown when no pagination controls exist) ───── */
-
-#mv-picking-standalone {
-    position: fixed;
-    top: 72px;
-    right: 16px;
-    z-index: 9998;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-
-/* ── Floating launcher ─────────────────────────────────────────────────────── */
-
-#mv-launcher {
-    position: fixed;
-    bottom: 24px;
-    right: 24px;
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--mv-chrome-bg);
-    border: 1px solid var(--mv-border);
-    border-radius: 10px;
-    padding: 6px 8px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-}
-
-#mv-open-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--mv-accent);
-    color: #fff;
-    border: none;
-    border-radius: 6px;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-#mv-open-btn:hover {
-    background: var(--mv-accent-hover);
-}
-
-#mv-open-btn svg {
-    width: 15px;
-    height: 15px;
-}
-
-.mv-launcher-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 5px;
-    min-width: 30px;
-    height: 30px;
-    padding: 0 8px;
-    font-size: 14px;
-    font-weight: 700;
-    background: #2a2a2a;
-    color: #ccc;
-}
-
-.mv-launcher-filter-count {
-    background: var(--mv-accent-tint);
-    color: var(--mv-accent);
-}
-
-#mv-clear-queue {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    color: #666;
-    border: none;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    font-size: 16px;
-    cursor: pointer;
-    border-radius: 5px;
-    line-height: 1;
-}
-
-#mv-clear-queue:hover {
-    color: #fff;
-    background: var(--mv-border);
-}
-
-/* ── Filter add button ─────────────────────────────────────────────────────── */
-
-body:not(.mv-picking-mode) .mv-filter-add-btn {
-    display: none !important;
-}
-
-.mv-filter-add-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.mv-filter-add-btn svg {
-    width: 14px;
-    height: 14px;
-    vertical-align: -0.125em;
-}
-
-.mv-filter-add-btn.mv-filter-has-slots {
-    background-color: var(--mv-accent) !important;
-    border-color: var(--mv-accent) !important;
-    color: #fff !important;
-}
-
-.mv-filter-badge {
-    position: absolute;
-    top: 1px;
-    right: 2px;
-    font-size: 8px;
-    font-weight: 700;
-    line-height: 1;
-    color: #fff;
 }

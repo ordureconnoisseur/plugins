@@ -77,6 +77,25 @@ html, body {
     color: #ddd;
     flex: 1;
     min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ⋯ is the phone's: it holds what the short bar leaves out. */
+#mv-overflow-btn { display: none; }
+
+/* A phone: the short bar, "<- 9 tiles [+ Add] [Auto off] [⋯]". The back
+   link keeps its arrow; the rest of the bar is in ⋯'s sheet. */
+@media (max-width: 520px) {
+    #mv-topbar { gap: 6px; padding: 0 8px; }
+    #mv-back-btn { font-size: 0; gap: 0; padding: 6px; }
+    #mv-topbar .mv-topbar-sep { display: none; }
+    #mv-playpause-all-btn, #mv-mute-all-btn, #mv-o-all-btn,
+    #mv-fullscreen-btn, #mv-shuffle-btn, #mv-settings-btn { display: none; }
+    #mv-roulette-btn { order: 1; }
+    #mv-auto-btn { order: 2; }
+    #mv-overflow-btn { display: flex; order: 3; }
 }
 
 .mv-topbar-icon-btn {
@@ -98,10 +117,187 @@ html, body {
 .mv-topbar-icon-btn.active { background: #1a3a1a; border-color: #4a4; color: #6d6; }
 .mv-topbar-icon-btn.active:hover { background: #1f451f; color: #8e8; }
 .mv-topbar-icon-btn svg { width: 13px; height: 13px; }
-#mv-focus-btn svg { width: 16px; height: 16px; }
+.mv-topbar-icon-btn:disabled { opacity: 0.35; cursor: default; }
+.mv-topbar-icon-btn:disabled:hover { background: #1e1e1e; color: var(--mv-text-muted); }
+
+/* Greyed: a button that can't act here. Unlike :disabled it still shows
+   its tooltip and, pressed, its reason (showHint). */
+.mv-topbar-icon-btn.mv-off { opacity: 0.35; cursor: default; }
+.mv-topbar-icon-btn.mv-off:hover { background: #1e1e1e; color: var(--mv-text-muted); }
+.mv-cell-skip-btn.mv-off { opacity: 0.35; cursor: default; }
+.mv-cell-skip-btn.mv-off:hover { background: var(--mv-overlay-bg); transform: none; }
+
+#mv-hint {
+    position: fixed;
+    z-index: 400;
+    max-width: min(320px, calc(100vw - 16px));
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: #111;
+    border: 1px solid var(--mv-border);
+    color: #ddd;
+    font-size: 12px;
+    line-height: 1.4;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+}
+
+/* Auto: always says its state, "Auto off" or "Auto 1m". */
+#mv-auto-btn { width: auto; min-width: 30px; padding: 0 8px; }
+#mv-auto-btn svg { display: none; }
+#mv-auto-btn.is-on { background: #2a2a2a; border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+.mv-auto-btn-text { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* + Add: says its word, as Auto does. */
+#mv-roulette-btn { width: auto; min-width: 30px; gap: 4px; padding: 0 10px 0 8px; }
+#mv-roulette-btn svg { width: 11px; height: 11px; }
+.mv-add-btn-text { font-size: 12px; font-weight: 700; white-space: nowrap; }
+
+#mv-auto-menu {
+    position: fixed;
+    z-index: 210;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 150px;
+    padding: 6px;
+    background: var(--mv-chrome-bg);
+    border: 1px solid var(--mv-border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.mv-auto-menu-head {
+    padding: 4px 8px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--mv-text-muted);
+}
+.mv-auto-menu-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 7px 10px;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    color: #ccc;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+.mv-auto-menu-item:hover,
+.mv-auto-menu-item:focus-visible { background: #2a2a2a; color: #fff; outline: none; }
+.mv-auto-menu-item[aria-checked="true"] { color: #fff; font-weight: 700; }
+.mv-auto-menu-item[aria-checked="true"]::after { content: "\2713"; }
+/* Undo, for a few seconds after a change to the wall. Above the bottom
+   row's buttons and seek bar, so a second ✕ in a row is never under it. */
+#mv-undo-note {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 52px;
+    width: fit-content;
+    margin: 0 auto;
+    z-index: 300;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: calc(100vw - 24px);
+    padding: 8px 8px 8px 14px;
+    background: var(--mv-chrome-bg);
+    border: 1px solid var(--mv-border);
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    color: #ddd;
+    font-size: 13px;
+    cursor: default;
+}
+.mv-undo-text { min-width: 0; }
+.mv-undo-btn {
+    flex-shrink: 0;
+    padding: 5px 12px;
+    background: var(--mv-accent);
+    border: 0;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.mv-undo-btn:hover { background: var(--mv-accent-hover); }
+.mv-undo-btn:disabled { opacity: 0.6; cursor: default; }
+.mv-undo-close {
+    flex-shrink: 0;
+    padding: 0 4px;
+    background: none;
+    border: 0;
+    color: #888;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+.mv-undo-close:hover { color: #fff; }
+/* Its pointer doesn't hide while the wall is idle. */
+body.mv-idle #mv-undo-note,
+body.mv-idle #mv-undo-note *,
+body.mv-idle #mv-auto-menu,
+body.mv-idle #mv-auto-menu * { cursor: auto !important; }
+body.mv-idle .mv-undo-btn,
+body.mv-idle .mv-undo-close,
+body.mv-idle .mv-auto-menu-item { cursor: pointer !important; }
+
+/* The wall's notes: said once a page when a tile first waits for its turn
+   (videoCap in the player), and once when 3.17 switched Direct Play on.
+   One under another under the top bar, so Undo's note never covers them. */
+#mv-notes {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 54px;
+    z-index: 300;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+}
+.mv-wall-note {
+    pointer-events: auto;
+    width: fit-content;
+    max-width: min(560px, calc(100vw - 24px));
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 8px 8px 14px;
+    background: var(--mv-chrome-bg);
+    border: 1px solid var(--mv-border);
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    color: #ddd;
+    font-size: 13px;
+    line-height: 1.45;
+    cursor: default;
+}
+.mv-wall-note a,
+.mv-note-link { color: var(--mv-accent); text-decoration: none; white-space: nowrap; }
+.mv-note-link { padding: 0; border: none; background: none; font: inherit; cursor: pointer; }
+.mv-wall-note a:hover,
+.mv-note-link:hover { text-decoration: underline; }
+body.mv-idle .mv-wall-note,
+body.mv-idle .mv-wall-note * { cursor: auto !important; }
+body.mv-idle .mv-wall-note a,
+body.mv-idle .mv-wall-note .mv-note-link,
+body.mv-idle .mv-wall-note .mv-undo-close { cursor: pointer !important; }
+
+.mv-auto-menu-hint {
+    max-width: 170px;
+    padding: 6px 8px 4px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--mv-text-muted);
+}
 #mv-fullscreen-btn svg { width: 16px; height: 16px; }
-#mv-focus-btn.active { background: var(--mv-accent); border-color: var(--mv-accent); color: #fff; }
-#mv-focus-btn.active:hover { background: var(--mv-accent-hover); border-color: var(--mv-accent-hover); }
 
 #mv-playpause-all-btn { color: var(--mv-text-muted); }
 #mv-playpause-all-btn:hover { color: #fff; }
@@ -167,11 +363,57 @@ html, body {
     outline-offset: -2px;
 }
 
-.mv-cell video {
+.mv-cell video,
+.mv-cell-img {
     width: 100%;
     height: 100%;
     object-fit: contain;
     display: block;
+}
+
+/* A rotated or flipped picture (applyTurnTo in the player), on a tile or
+   on a crossfade's leaving layer. At a quarter turn the picture is laid
+   out with the tile's sides swapped, centred, then turned back into the
+   tile, so it still fits it exactly. The flip comes last, so it mirrors
+   what is on screen. */
+.mv-transformed > video,
+.mv-transformed > .mv-cell-img {
+    transform: scaleX(var(--mv-flip, 1)) rotate(var(--mv-rot, 0deg));
+}
+.mv-turned { container-type: size; }
+.mv-turned > video,
+.mv-turned > .mv-cell-img {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100cqh;
+    height: 100cqw;
+    transform: translate(-50%, -50%) scaleX(var(--mv-flip, 1)) rotate(var(--mv-rot, 0deg));
+}
+
+/* Dragging a tile onto another to swap them (startSwapDrag in the player). */
+body.mv-swapping,
+body.mv-swapping * { cursor: grabbing !important; user-select: none; }
+.mv-swap-source { opacity: 0.45; }
+/* The Add panel's Replace, hovered or focused: the tiles it takes. */
+.mv-cell--replacing::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border: 3px dashed var(--mv-accent);
+    border-radius: 4px;
+    pointer-events: none;
+}
+.mv-swap-target::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    border: 3px solid var(--mv-accent);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    pointer-events: none;
 }
 
 /* ── Cell overlay ──────────────────────────────────────────────────────────── */
@@ -185,7 +427,9 @@ html, body {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 8px;
+    /* The bottom 22px is the seek bar's strip (SEEK_ZONE_PX in the player):
+       the buttons stay above it, so they never move when the bar grows. */
+    padding: 8px 8px 22px;
     pointer-events: none;
     z-index: 20;
 }
@@ -332,12 +576,142 @@ html, body {
 
 .mv-cell-remove { }
 .mv-cell-remove:hover { color: #ef4444; }
+.mv-cell-more-btn.is-open { background: rgba(0,0,0,0.9); color: var(--mv-accent); }
+
+/* ── Cell menu (the scene, Keep, Rotate, Flip, More of, Remove) ──────────── */
+#mv-cell-menu {
+    position: fixed;
+    z-index: 200;
+    width: 272px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #444 transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    background: rgba(20, 20, 20, 0.97);
+    border: 1px solid #444;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    backdrop-filter: blur(6px);
+}
+/* A long list scrolls the menu; nothing in it squeezes to fit. */
+#mv-cell-menu > * { flex-shrink: 0; }
+.mv-cm-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.mv-cm-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 0;
+    background: #262626;
+    border: 1px solid var(--mv-border);
+    border-radius: 6px;
+    color: #ccc;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.mv-cm-btn:hover { background: #303030; color: #fff; }
+.mv-cm-btn svg { width: 13px; height: 13px; }
+.mv-cm-btn.is-active { color: var(--mv-accent); border-color: var(--mv-accent); }
+.mv-cm-heading {
+    padding: 4px 4px 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #777;
+}
+.mv-cm-list { display: flex; flex-direction: column; font-size: 12px; color: #888; padding: 0 4px; }
+.mv-cm-group { font-size: 10px; color: #666; padding: 6px 0 2px; }
+.mv-cm-item {
+    margin: 0 -4px;
+    padding: 5px 8px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #ddd;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+.mv-cm-item:hover { background: var(--mv-accent-tint); color: #fff; }
+.mv-cm-item:disabled { opacity: 0.5; cursor: default; }
+.mv-cm-note { padding: 6px 4px 0; font-size: 11px; line-height: 1.3; color: #777; }
+.mv-cm-note.is-error { color: var(--mv-accent); }
+.mv-cm-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    padding: 2px 4px 0;
+    color: #eee;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.mv-cm-title:hover { color: var(--mv-accent); text-decoration: underline; }
+.mv-cm-follows { padding: 2px 4px 6px; font-size: 11px; line-height: 1.3; color: #999; }
+.mv-cm-title + .mv-cm-row, .mv-cm-title + .mv-cm-tile { margin-top: 6px; }
+.mv-cm-keep { flex: 1.7; white-space: nowrap; }
+.mv-cm-entry { display: flex; align-items: center; margin: 0 -4px; border-radius: 4px; }
+.mv-cm-entry .mv-cm-item { flex: 1; min-width: 0; margin: 0; }
+.mv-cm-entry.is-on .mv-cm-item { color: var(--mv-accent); cursor: default; }
+.mv-cm-entry.is-on .mv-cm-item:hover { background: none; }
+.mv-cm-add {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #999;
+    cursor: pointer;
+}
+.mv-cm-add svg { width: 12px; height: 12px; }
+.mv-cm-add:hover { background: var(--mv-accent-tint); color: #fff; }
+.mv-cm-add.mv-off { opacity: 0.35; cursor: default; }
+.mv-cm-add.mv-off:hover { background: none; color: #999; }
+.mv-cm-add:disabled, .mv-cm-item:disabled { opacity: 0.5; cursor: default; }
+.mv-cm-btn.mv-cm-remove { flex: none; margin-top: 8px; }
+/* Another tile of this scene: a row of its own, under Rotate and Flip. */
+.mv-cm-btn.mv-cm-copy { flex: none; margin-bottom: 6px; }
+.mv-cm-btn.mv-cm-copy.mv-off { opacity: 0.4; cursor: default; }
+.mv-cm-btn.mv-cm-copy.mv-off:hover { background: #262626; color: #ccc; }
+.mv-cm-btn.mv-cm-remove:hover { color: #ef4444; }
 
 /* ── Filter card title label ───────────────────────────────────────────────── */
 
 .mv-filter-label {
     color: var(--mv-accent);
     font-weight: 700;
+}
+
+/* A moving tile: its source on the first line, the scene under it,
+   smaller and dimmer. One line each. */
+.mv-cell-title--source { display: flex; flex-direction: column; -webkit-line-clamp: unset; }
+.mv-cell-title--source > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.mv-cell-scene {
+    font-size: 10px;
+    font-weight: 500;
+    opacity: 0.75;
 }
 
 .mv-o-btn {
@@ -364,6 +738,8 @@ html, body {
     cursor: pointer;
     z-index: 15;
     transition: height 0.15s;
+    /* A finger drags the bar instead of scrolling the page. */
+    touch-action: none;
 }
 
 /* Invisible extended hit area reaching up into the cell */
@@ -373,15 +749,15 @@ html, body {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 28px;
+    height: 20px;
 }
 
 .mv-cell:hover .mv-seekbar {
     height: 6px;
 }
 
-/* Seek zone: the pointer is near the bottom of a cell, so the bar becomes a
-   real target and the controls row lifts clear of it.
+/* Seek zone: the pointer is in the strip under a cell's buttons, so the bar
+   becomes a real target.
 
    Entry is decided in JS from geometry rather than by :hover, because the
    overlay carrying the buttons is z-index 20 and sits on top of the bar's
@@ -393,9 +769,8 @@ html, body {
     height: 14px;
     z-index: 25;
 }
-/* Buttons now sit at 20px+ from the bottom, so the strip stops right below them. */
+/* The buttons sit above the strip for good, so the zone only grows the bar. */
 .mv-cell.mv-seek-zone .mv-seekbar::before { height: 20px; }
-.mv-cell.mv-seek-zone .mv-cell-controls { transform: translateY(-14px); }
 
 /* Time under the pointer. Only up while the zone is live, per the request:
    visible when you need it for lining up a loop, gone the rest of the time. */
@@ -417,6 +792,12 @@ html, body {
     z-index: 4;
 }
 .mv-cell.mv-seek-zone .mv-seek-time { opacity: 1; }
+
+/* A key or wheel step flashes the time it lands on, with the pointer anywhere
+   on the cell. Away from the bar the readout is raised over the buttons, and
+   the bar lets the pointer through meanwhile so nothing becomes unclickable. */
+.mv-cell.mv-seek-flash .mv-seek-time { opacity: 1; }
+.mv-cell.mv-seek-flash:not(.mv-seek-zone) .mv-seekbar { z-index: 25; pointer-events: none; }
 
 .mv-seekbar-fill {
     height: 100%;
@@ -524,6 +905,31 @@ html, body {
 .mv-cell:not(.mv-looping) .mv-loop-badge { display: none; }
 
 .mv-cell-loop-btn.is-active { color: var(--mv-accent); }
+.mv-cell-rotate-btn.is-active,
+.mv-cell-flip-btn.is-active { color: var(--mv-accent); }
+
+/* Auto Next: how far through its turn a tile is, a thin white line along
+   its top. Not the accent colour, so it can't be taken for the seek bar.
+   Dimmer while the tile waits (paused or loading), when its turn stands still. */
+.mv-auto-bar {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #fff;
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
+    opacity: 0.45;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.25s linear, opacity 0.2s;
+    z-index: 21;
+    pointer-events: none;
+}
+body.mv-auto .mv-auto-bar { display: block; }
+.mv-cell:hover .mv-auto-bar { opacity: 0.7; }
+.mv-cell.mv-auto-waiting .mv-auto-bar { opacity: 0.2; }
 
 /* Dense grids have no room for the readout; the lit band on the bar and the
    button tooltip still say what the range is. */
@@ -644,6 +1050,125 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
     height: 4px;
 }
 
+/* ── Touch ───────────────────────────────────────────────────────────────── */
+/* No hover on a touch screen (mv-touch, from JS, by the last pointer used):
+   the label stays up, the rest of a tile's controls come on a tap
+   (mv-controls-on) and fade. Until then nothing on the tile takes a tap, so
+   the first one only brings them up. */
+body.mv-touch .mv-cell .mv-cell-overlay {
+    opacity: 1;
+    background: none;
+    pointer-events: none;
+}
+body.mv-touch .mv-cell .mv-cell-overlay > :not(.mv-cell-title) {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s, visibility 0s linear 0.2s;
+}
+body.mv-touch .mv-cell:not(.mv-controls-on) .mv-cell-title,
+body.mv-touch .mv-cell:not(.mv-controls-on) .mv-seekbar { pointer-events: none; }
+body.mv-touch .mv-cell.mv-controls-on .mv-cell-overlay {
+    background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, transparent 40%, transparent 60%, rgba(0,0,0,0.55) 100%);
+}
+body.mv-touch .mv-cell.mv-controls-on .mv-cell-overlay > * {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.2s;
+}
+/* With the controls up the seek bar is a target, as the seek zone makes it
+   for a mouse, and the row sits clear of it. */
+body.mv-touch .mv-cell.mv-controls-on .mv-seekbar { display: block; height: 14px; z-index: 25; }
+body.mv-touch .mv-cell.mv-controls-on .mv-seekbar::before { height: 20px; }
+/* A long press lifts a tile: no callout, no text selection, no double-tap zoom. */
+body.mv-touch #mv-grid {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+/* On touch the bar comes up with a tile's controls. */
+body.mv-touch.mv-focus #mv-topbar,
+body.mv-touch.mv-focus #mv-topbar:hover { opacity: 0; pointer-events: none; }
+body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1; pointer-events: auto; }
+
+/* A tile under 200 px wide (mv-cell--compact): only ⋯ and volume in its
+   row. O, loop and ✕ are at the top of its menu. */
+.mv-cell--compact .mv-cell-controls:has(.mv-cell-more-btn) > :not(.mv-cell-more-btn, .mv-cell-audio-btn) { display: none; }
+.mv-cm-tile { flex-wrap: wrap; }
+
+/* ── Sheets (phone) ────────────────────────────────────────────────────────── */
+/* A menu rises from the bottom edge, full width, rows a finger can hit, over
+   a scrim that closes it on a tap. */
+#mv-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 190;
+    background: rgba(0, 0, 0, 0.45);
+}
+#mv-cell-menu.mv-sheet,
+#mv-auto-menu.mv-sheet,
+#mv-menu-panel.mv-sheet,
+#mv-overflow-sheet {
+    position: fixed;
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: auto !important;
+    max-height: 75vh !important;
+    overflow-y: auto;
+    z-index: 200;
+    box-sizing: border-box;
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 14px 14px 0 0 !important;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+}
+#mv-overflow-sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--mv-chrome-bg);
+    border: 1px solid var(--mv-border);
+    border-width: 1px 0 0;
+}
+#mv-menu-panel.mv-sheet { padding: 0 0 env(safe-area-inset-bottom); }
+.mv-sheet-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: #ddd;
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+}
+.mv-sheet-row:hover, .mv-sheet-row:focus-visible { background: #2a2a2a; color: #fff; outline: none; }
+.mv-sheet-row svg { width: 18px; height: 18px; flex-shrink: 0; }
+.mv-sheet-row.is-on { color: var(--mv-accent); }
+.mv-sheet-row.mv-off { opacity: 0.45; cursor: default; }
+.mv-sheet-row.mv-off:hover { background: none; color: #ddd; }
+.mv-sheet-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mv-sheet-why { font-size: 12px; line-height: 1.3; color: #999; }
+.mv-sheet-row--clear { margin-top: 6px; border-top: 1px solid var(--mv-border-subtle); border-radius: 0 0 8px 8px; color: var(--mv-accent); }
+.mv-sheet .mv-cm-item,
+.mv-sheet .mv-cm-btn,
+.mv-sheet .mv-auto-menu-item,
+.mv-sheet .mv-menu-mode-btn,
+.mv-sheet .mv-menu-roll-btn { min-height: 44px; font-size: 15px; }
+.mv-sheet .mv-cm-btn svg { width: 16px; height: 16px; }
+.mv-sheet .mv-cm-group { font-size: 12px; padding-top: 10px; }
+.mv-sheet .mv-cm-add { min-height: 44px; width: 52px; }
+.mv-sheet .mv-cm-add svg { width: 16px; height: 16px; }
+.mv-sheet .mv-cm-title { font-size: 16px; }
+.mv-sheet .mv-cm-follows { font-size: 13px; }
+.mv-sheet .mv-cm-note, .mv-sheet .mv-auto-menu-hint { font-size: 13px; }
+
 /* ── Empty state ───────────────────────────────────────────────────────────── */
 
 #mv-empty {
@@ -652,13 +1177,26 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
     gap: 16px;
+    padding: 16px 12px;
+    overflow-y: auto;
     color: #555;
 }
+/* Centred, and still all there to scroll to when it is taller than the screen. */
+#mv-empty > :first-child { margin-top: auto; }
+#mv-empty > :last-child { margin-bottom: auto; }
 
-#mv-empty svg { width: 48px; height: 48px; opacity: 0.4; }
+#mv-empty > svg { width: 48px; height: 48px; opacity: 0.4; flex-shrink: 0; }
 #mv-empty p { font-size: 14px; }
+#mv-empty .mv-empty-hint { max-width: 320px; font-size: 13px; line-height: 1.5; text-align: center; color: #777; }
+#mv-empty-add .mv-add {
+    width: min(320px, calc(100vw - 24px));
+    background: var(--mv-chrome-bg);
+    border: 1px solid var(--mv-border);
+    border-radius: 10px;
+    color: var(--mv-text);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
 #mv-empty a { color: var(--mv-accent); text-decoration: none; }
 #mv-empty a:hover { text-decoration: underline; }
 
@@ -690,6 +1228,36 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
     background: none;
 }
 
+/* A following tile whose source finds nothing: what it follows (in the
+   accent, as on the label of a playing tile), why, and what to do. */
+.mv-cell--nothing .mv-filter-label {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.mv-nothing-actions { display: flex; gap: 8px; margin-top: 8px; }
+.mv-nothing-btn {
+    min-height: 32px;
+    padding: 0 14px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #ddd;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.mv-nothing-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+@media (pointer: coarse) { .mv-nothing-btn { min-height: 44px; } }
+.mv-nothing-btn[hidden] { display: none; }
+
+/* A dark tile's More of: the Add panel's search, whose list pushes what
+   is under it down, since the menu scrolls. */
+.mv-cm-another .mv-pick { margin: 4px 4px 6px; }
+.mv-cm-another .mv-menu-check { padding: 4px; }
+.mv-pick--flow .mv-pick-list { position: static; box-shadow: none; max-height: 180px; }
+
 /* ── Loading spinner ───────────────────────────────────────────────────────── */
 
 .mv-loading {
@@ -710,6 +1278,41 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
 }
 
 @keyframes mv-spin { to { transform: rotate(360deg); } }
+
+/* ── A tile waiting for its turn ───────────────────────────────────────────── */
+/* Over HTTP/1.1 at most 5 videos load at once (videoCap in the player): the
+   other tiles show their screenshot (the video's poster), say why, and play
+   when clicked. What needs a stream is put away until then. */
+
+.mv-wait-note { display: none; }
+
+.mv-cell.mv-waiting { cursor: pointer; }
+
+.mv-cell.mv-waiting .mv-wait-note {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #ddd;
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
+    pointer-events: none;
+}
+
+.mv-cell.mv-waiting .mv-loading,
+.mv-cell.mv-waiting .mv-cell-center-controls,
+.mv-cell.mv-waiting .mv-seekbar,
+.mv-cell.mv-waiting .mv-cell-loop-btn,
+.mv-cell.mv-waiting .mv-loop-badge,
+.mv-cell.mv-waiting .mv-cell-audio-btn { display: none !important; }
 
 /* ── Settings modal ────────────────────────────────────────────────────────── */
 
@@ -822,6 +1425,15 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
 /* Greyed-out settings row (e.g. invert-direction while seek is off) */
 .mv-settings-disabled { opacity: 0.4; }
 .mv-settings-disabled .mv-toggle { cursor: default; }
+
+/* Auto Next: the choices sit under the label, the row is too narrow for both. */
+.mv-settings-auto-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.mv-settings-seg .mv-menu-mode-btn { padding: 5px 0; }
 
 /* Default-volume slider (horizontal, inline in the settings row) */
 .mv-settings-vol-wrap {
@@ -1000,8 +1612,9 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
     background: var(--mv-chrome-bg);
     border: 1px solid var(--mv-border);
     border-radius: 10px;
-    width: 220px;
-    overflow: hidden;
+    width: 300px;
+    /* Not hidden: the Follow search's list hangs below a short panel. */
+    overflow: visible;
     box-shadow: 0 8px 24px rgba(0,0,0,0.5);
 }
 
@@ -1020,55 +1633,6 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
     letter-spacing: 0.06em;
 }
 
-.mv-menu-slider-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.mv-menu-count {
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--mv-accent);
-    min-width: 28px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-}
-
-.mv-menu-slider {
-    flex: 1;
-    min-width: 0;
-    margin-right: 6px;
-    -webkit-appearance: none;
-    appearance: none;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--mv-border);
-    outline: none;
-    cursor: pointer;
-}
-
-.mv-menu-slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--mv-accent);
-    cursor: pointer;
-    transition: transform 0.1s;
-}
-
-.mv-menu-slider::-webkit-slider-thumb:hover { transform: scale(1.2); }
-
-.mv-menu-slider::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    border: none;
-    border-radius: 50%;
-    background: var(--mv-accent);
-    cursor: pointer;
-}
-
 .mv-menu-roll-btn {
     width: 100%;
     padding: 9px;
@@ -1085,9 +1649,8 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
 .mv-menu-roll-btn:hover { background: var(--mv-accent-hover); }
 .mv-menu-roll-btn:disabled { opacity: 0.4; cursor: default; }
 .mv-menu-roll-btn:disabled:hover { background: var(--mv-accent); }
-.mv-menu-slider:disabled { opacity: 0.4; cursor: default; }
 
-/* Roll mode segmented toggle (Replace / Add) */
+/* A segmented switch (Settings' Auto row). */
 .mv-menu-mode {
     display: flex;
     background: var(--mv-border);
@@ -1116,12 +1679,192 @@ body.mv-idle .mv-cell:hover:not(.mv-popup-open) .mv-seekbar {
     line-height: 1.3;
     margin-top: -4px;
 }
+.mv-menu-hint.is-note { color: var(--mv-accent); }
 
-/* ── Focus mode ──────────────────────────────────────────────────────────── */
+/* The Add panel's Follow: what is chosen as chips, and one search for
+   performers, tags and studios, whose list opens over what is under it. */
+.mv-pick { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.mv-pick-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mv-pick-chips[hidden] { display: none; }
+.mv-pick-chips .mv-pick-chip { max-width: 100%; min-width: 0; }
+.mv-pick-input {
+    width: 100%;
+    padding: 7px 9px;
+    background: #111;
+    border: 1px solid var(--mv-border);
+    border-radius: 6px;
+    color: var(--mv-text);
+    font: inherit;
+    font-size: 12px;
+    outline: none;
+}
+.mv-pick-input:focus { border-color: var(--mv-accent); }
+.mv-pick-input::placeholder { color: #666; }
+.mv-pick-list {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 5;
+    flex-direction: column;
+    max-height: 212px;
+    overflow-y: auto;
+    border: 1px solid var(--mv-border);
+    border-radius: 6px;
+    background: #141414;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+.mv-pick-list.is-open { display: flex; }
+.mv-pick-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 9px;
+    background: transparent;
+    border: none;
+    color: #ccc;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+.mv-pick-item > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-pick-kind { color: #888; font-size: 11px; flex-shrink: 0; }
+.mv-pick-item:hover, .mv-pick-item.is-active { background: var(--mv-accent-tint); color: #fff; }
+.mv-pick-count { color: #666; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.mv-pick-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 10px;
+    background: var(--mv-accent-tint);
+    border: 1px solid var(--mv-accent);
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+}
+.mv-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-pick-clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #ccc;
+    cursor: pointer;
+}
+.mv-pick-clear:hover { background: rgba(0,0,0,0.4); color: #fff; }
+.mv-pick-clear svg { width: 11px; height: 11px; }
+.mv-menu-check {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #ccc;
+    cursor: pointer;
+}
+
+/* The Add panel: Follow, Unplayed only, Tiles, then Add and Replace. */
+.mv-add-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mv-add-fill { font-size: 12px; color: #888; font-variant-numeric: tabular-nums; }
+.mv-add-label { font-size: 12px; color: #999; }
+.mv-add > .mv-add-label { margin-bottom: -6px; }
+.mv-add-tiles { display: flex; align-items: center; gap: 8px; }
+.mv-add-tiles .mv-add-label { margin-right: 4px; }
+.mv-add-tiles .mv-menu-count { min-width: 22px; font-size: 18px; }
+.mv-add-step {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    background: #1e1e1e;
+    border: 1px solid var(--mv-border);
+    border-radius: 6px;
+    color: #ddd;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+.mv-add-step:hover { background: #2a2a2a; color: #fff; }
+.mv-add-step:disabled { opacity: 0.35; cursor: default; }
+.mv-add-step:disabled:hover { background: #1e1e1e; color: #ddd; }
+.mv-add-room { margin-left: auto; font-size: 12px; color: #888; white-space: nowrap; }
+.mv-add-buttons { display: flex; flex-direction: column; gap: 8px; }
+.mv-add-buttons [hidden], .mv-add [hidden] { display: none; }
+.mv-add-replace {
+    width: 100%;
+    padding: 8px;
+    background: transparent;
+    border: 1px solid var(--mv-border);
+    border-radius: 6px;
+    color: #ddd;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mv-add-replace:hover, .mv-add-replace:focus-visible { border-color: var(--mv-accent); color: #fff; outline: none; }
+.mv-add-replace.mv-off { opacity: 0.4; cursor: default; }
+.mv-add-replace.mv-off:hover { border-color: var(--mv-border); color: #ddd; }
+.mv-add-full {
+    padding: 8px 10px;
+    border: 1px dashed var(--mv-border);
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #ccc;
+}
+.mv-add .mv-menu-hint { margin-top: -4px; }
+.mv-add .mv-menu-hint:empty { display: none; }
+.mv-add-clear {
+    align-self: flex-start;
+    padding: 2px 0;
+    background: none;
+    border: none;
+    color: var(--mv-accent);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.mv-add-clear:hover { text-decoration: underline; }
+
+/* A phone: rows a finger can hit, and type the browser won't zoom into. */
+@media (max-width: 520px) {
+    .mv-add { gap: 14px; }
+    .mv-add .mv-pick-input { min-height: 44px; font-size: 16px; }
+    .mv-add .mv-pick-item { min-height: 44px; align-items: center; font-size: 15px; }
+    .mv-add .mv-pick-kind { font-size: 13px; }
+    .mv-add .mv-pick-chip { font-size: 14px; }
+    .mv-add .mv-pick-clear { width: 36px; height: 36px; }
+    .mv-add .mv-menu-check { min-height: 44px; font-size: 15px; }
+    .mv-add .mv-add-label, .mv-add .mv-add-room, .mv-add .mv-add-fill { font-size: 14px; }
+    .mv-add .mv-add-step { width: 44px; height: 44px; font-size: 20px; }
+    .mv-add .mv-menu-roll-btn, .mv-add .mv-add-replace { min-height: 44px; font-size: 15px; }
+    .mv-add .mv-add-full, .mv-add .mv-menu-hint { font-size: 14px; }
+    .mv-add .mv-add-clear { min-height: 44px; font-size: 15px; }
+    .mv-cm-another .mv-pick-input { min-height: 44px; font-size: 16px; }
+    .mv-cm-another .mv-pick-item { min-height: 44px; align-items: center; font-size: 15px; }
+    .mv-cm-another .mv-pick-kind { font-size: 13px; }
+    .mv-cm-another .mv-menu-check { min-height: 44px; font-size: 15px; }
+}
+
+/* ── The wall's view (it was Focus Mode, now the only one) ───────────────── */
+/* Tiles fill the window edge to edge. The bar shows while the pointer
+   moves and fades when it rests (mv-idle, from the player), and stays while
+   the pointer is on it. On touch it comes up with a tile's controls. */
 
 body.mv-focus #mv-topbar {
-    opacity: 0;
     transition: opacity 0.25s;
+}
+body.mv-focus.mv-idle #mv-topbar {
+    opacity: 0;
 }
 body.mv-focus #mv-topbar:hover {
     opacity: 1;
@@ -1134,7 +1877,8 @@ body.mv-focus #mv-grid {
 body.mv-focus .mv-cell {
     position: absolute;
 }
-body.mv-focus .mv-cell video {
+body.mv-focus .mv-cell video,
+body.mv-focus .mv-cell-img {
     object-fit: cover;
 }
 body.mv-focus .mv-seekbar {
