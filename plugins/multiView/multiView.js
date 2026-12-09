@@ -41,8 +41,10 @@
     // binge web, binge-iOS, multiview-ios). The single source of truth is
     // Stash's plugin config (configuration.plugins.multiView.queue);
     // localStorage is only a fast local cache, always reconciled FROM
-    // config. Every mutation is a read-modify-write of config so a
-    // concurrent change from another client is never clobbered.
+    // config. Every change goes to the plugin's backend (multiView-queue.js,
+    // which Stash also loads before this file), which makes it on the stored
+    // queue in one request, so a concurrent change from another client is
+    // never clobbered.
 
     // Fast synchronous read of the local cache — for rendering buttons.
     // A queue edited by hand can hold a null: it is skipped.
@@ -70,6 +72,7 @@
     }
 
     // Throws when Stash refused the write, so no caller takes it as done.
+    // Only for a Stash that doesn't run the backend (sendChange).
     async function writeConfigQueue(q) {
         const r = await fetch('/graphql', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -131,41 +134,23 @@
         finally { syncing = false; }
     }
 
-    // Apply a mutation to the LIVE config queue. `mutator(items)` returns
-    // the new array, or null to abort (already-satisfied / rejected). For
-    // scene toggles, pass {verify, want} to read back and retry if a
-    // concurrent writer clobbered our intent — idempotent set intents
-    // converge. configurePlugin is last-write-wins with no CAS, so this
-    // read-back-and-retry is what makes concurrency safe.
-    // Returns 'written', 'skipped' (the mutator aborted) or 'failed'.
-    async function mutateConfigQueue(mutator, opts) {
+    // Change `c` (applyChange in multiView-queue.js) made to the stored
+    // queue by the plugin's backend: it reads the queue, makes the change
+    // and saves it, in one request. The cache gets the queue it left.
+    // Gives {status: 'written' | 'skipped' | 'failed', items, hit}.
+    let queueIO = null;
+    async function changeConfigQueue(c) {
+        const Q = window.multiViewQueue;
+        if (!queueIO) queueIO = { ...Q.configIO((url, init) => fetch(url, init)), read: fetchConfigQueue, write: writeConfigQueue };
         pendingConfigWrites++;
         configWritesBegun++;
-        try { return await writeThroughConfig(mutator, opts); }
-        finally { pendingConfigWrites--; }
+        try {
+            const r = await Q.sendChange(queueIO, c);
+            if (r.status !== 'failed') reflectQueue(r.items);
+            return r;
+        } finally { pendingConfigWrites--; }
     }
-
-    async function writeThroughConfig(mutator, opts) {
-        opts = opts || {};
-        for (let attempt = 0; attempt < 4; attempt++) {
-            let items;
-            try { items = await fetchConfigQueue(); }
-            catch { return 'failed'; }
-            const next = mutator(items.slice());
-            if (next === null) { reflectQueue(items); return 'skipped'; }
-            try { await writeConfigQueue(next); }
-            catch { return 'failed'; }
-            if (!('verify' in opts)) { reflectQueue(next); return 'written'; }
-            let after;
-            try { after = await fetchConfigQueue(); }
-            catch { reflectQueue(next); return 'written'; }
-            const present = typeof opts.verify === 'function' ? opts.verify(after) : after.includes(opts.verify);
-            if (present === opts.want) { reflectQueue(after); return 'written'; }
-            // Clobbered — loop and re-apply against the now-current queue.
-        }
-        try { reflectQueue(await fetchConfigQueue()); } catch { /* keep cache */ }
-        return 'failed';
-    }
+    const changeStatus = c => changeConfigQueue(c).then(r => r.status);
 
     // A tile that follows a source (in order or shuffled), as against one
     // that stays on a scene or an image clip.
@@ -208,12 +193,7 @@
         const f = sceneFilterHere();
         if (!Object.keys(f).length) return Promise.resolve('skipped');
         if (getQueue().length >= MAX_QUEUE) { alert('The Multiview wall is full: 16 tiles at most.'); return Promise.resolve('skipped'); }
-        // Read-modify-write config so a concurrent change isn't clobbered.
-        return mutateConfigQueue(items => {
-            if (items.length >= MAX_QUEUE) return null;
-            items.push({ type: 'filter', filter: f });
-            return items;
-        });
+        return changeStatus({ op: 'appendSlots', count: 1, entry: { type: 'filter', filter: f } });
     }
 
     function isQueued(id) {
@@ -231,14 +211,8 @@
         // scene on two tiles, each with its own loop).
         if (want) q.push(id); else for (let i; (i = q.indexOf(id)) >= 0;) q.splice(i, 1);
         reflectQueue(q);
-        // Apply the set intent to the live config, verifying it stuck.
-        return mutateConfigQueue(items => {
-            const present = items.includes(id);
-            if (want === present) return null;             // already satisfied
-            if (want) { if (items.length >= MAX_QUEUE) return null; items.push(id); }
-            else for (let k; (k = items.indexOf(id)) >= 0;) items.splice(k, 1);
-            return items;
-        }, { verify: id, want });
+        // The intent, on or off, made on the stored queue (skipped when it is so already).
+        return changeStatus({ op: 'toggleScene', id, want });
     }
 
     // Remove the item the caller saw at `index`. Matched by value, not by
@@ -247,13 +221,7 @@
     function removeAt(index) {
         const seen = getQueue()[index];
         if (seen === undefined) return Promise.resolve('skipped');
-        const key = JSON.stringify(seen);
-        return mutateConfigQueue(items => {
-            const k = JSON.stringify(items[index]) === key ? index : items.findIndex(x => JSON.stringify(x) === key);
-            if (k < 0) return null;
-            items.splice(k, 1);
-            return items;
-        });
+        return changeStatus({ op: 'removeItem', index, item: JSON.stringify(seen) });
     }
 
     function isImageQueued(id) {
@@ -268,13 +236,7 @@
         if (want && q0.length >= MAX_QUEUE) { alert('The Multiview wall is full: 16 tiles at most.'); return; }
         const dropImage = items => items.filter(it => !(isImageEntry(it) && String(it.id) === id));
         reflectQueue(want ? [...q0, imageEntry(id)] : dropImage(q0));
-        mutateConfigQueue(items => {
-            if (want === hasImage(items, id)) return null;
-            if (!want) return dropImage(items);
-            if (items.length >= MAX_QUEUE) return null;
-            items.push(imageEntry(id));
-            return items;
-        }, { verify: items => hasImage(items, id), want });
+        changeConfigQueue({ op: 'toggleImage', id, want });
     }
 
     // Which images are clips (a video file, GIFs included), by image id. Only
@@ -406,12 +368,8 @@
     // has its own Clear). Undo puts them back only while the wall is still
     // empty.
     async function clearWall() {
-        let cleared = null;
-        const res = await mutateConfigQueue(items => {
-            if (!items.length) return null;
-            cleared = items;
-            return [];
-        });
+        const r = await changeConfigQueue({ op: 'clear' });
+        const res = r.status, cleared = r.hit?.cleared || null;
         if (res === 'failed') { alert('Stash did not answer, so the Multiview wall was not cleared.'); return res; }
         if (res !== 'written' || !cleared) return res;
         showWallToast(`Cleared the wall: ${cleared.length} tile${cleared.length === 1 ? '' : 's'}.`, { previous: cleared, written: [] });
@@ -1130,42 +1088,6 @@
         return { item: { type: 'filter', filter }, inOrder, words: sendWords(st.order, []), count: shownCount(MAX_QUEUE - getQueue().length) };
     }
 
-    // The plan applied to the wall as stored now. Add puts tiles in the
-    // room left. Replace changes only the tiles that follow a source, each
-    // in its own place: tiles that stay, stay. Ticked scenes take those
-    // places in order; more of them go on at the end while there is room,
-    // fewer and the rest of those places go.
-    function applySend(items, how, plan) {
-        const room = MAX_QUEUE - items.length;
-        const following = items.filter(isFollowing).length;
-        const copy = x => JSON.parse(JSON.stringify(x));
-        if (how === 'replace' && !following) return { why: NOTHING_FOLLOWS };
-        if (plan.ticked) {
-            const fresh = plan.ticked.filter(id => !items.includes(id));
-            const on = plan.ticked.length - fresh.length;
-            if (!fresh.length) return { why: ALL_ON };
-            if (how === 'add') {
-                if (room <= 0) return { why: WALL_FULL };
-                const put = fresh.slice(0, room);
-                return { items: [...items, ...put], added: put.length, on, cut: fresh.length - put.length };
-            }
-            const out = [];
-            let k = 0;
-            for (const it of items) {
-                if (!isFollowing(it)) out.push(it);
-                else if (k < fresh.length) out.push(fresh[k++]);
-            }
-            while (k < fresh.length && out.length < MAX_QUEUE) out.push(fresh[k++]);
-            return { items: out, replaced: following, added: k, on, cut: fresh.length - k };
-        }
-        if (how === 'add') {
-            if (room <= 0) return { why: WALL_FULL };
-            const n = Math.min(plan.count, room);
-            return { items: [...items, ...Array.from({ length: n }, () => copy(plan.item))], added: n };
-        }
-        return { items: items.map(it => isFollowing(it) ? copy(plan.item) : it), replaced: following };
-    }
-
     // The note's words are the button's: "Add 4 tiles", "Added 4 tiles".
     function sendNote(how, plan, done) {
         const s = k => k === 1 ? '' : 's';
@@ -1201,11 +1123,10 @@
         let res = 'failed', plan = null, done = null;
         try {
             plan = await sendPlan(st);
-            res = await mutateConfigQueue(items => {
-                done = applySend(items.slice(), how, plan);
-                done.before = items;
-                return done.items || null;
-            });
+            const r = await changeConfigQueue({ op: 'send', how, plan: { ticked: plan.ticked, count: plan.count, item: plan.item } });
+            res = r.status;
+            done = { ...(r.hit || {}), items: r.items };
+            if (done.why) done.why = { nothingFollows: NOTHING_FOLLOWS, allOn: ALL_ON, wallFull: WALL_FULL }[done.why];
         } catch { res = 'failed'; }
         st.busy = null;
         const stillOpen = sendPanel === st;
@@ -1269,8 +1190,7 @@
             undo.textContent = 'Undo';
             undo.addEventListener('click', async () => {
                 undo.disabled = true;
-                const was = JSON.stringify(written);
-                const done = await mutateConfigQueue(items => JSON.stringify(items) === was ? previous.slice() : null);
+                const done = (await changeConfigQueue({ op: 'replace', expect: JSON.stringify(written), items: previous })).status;
                 msg.textContent = done === 'written' ? 'The wall is back as it was.'
                     : done === 'skipped' ? 'The wall has changed since, so Undo left it as it is.'
                     : 'Stash did not answer, so the wall was not put back.';

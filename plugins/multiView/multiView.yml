@@ -1,11 +1,23 @@
 name: Stash Multiview
 description: Put scenes and live search filters on a wall and watch up to 16 at once. Moving tiles go on through the scenes a search matches.
-version: 3.17.1
+version: 3.18.0
 url: https://github.com/ordureconnoisseur/stash-multiview
+# The queue's backend: Stash runs multiView-queue.js in its own JavaScript
+# engine for runPluginOperation (see serve there).
+exec:
+  - multiView-queue.js
+interface: js
+hooks:
+  - name: Take deleted scenes off the wall
+    description: A scene or an image clip deleted in Stash comes off the Multiview wall, every tile of it.
+    triggeredBy:
+      - Scene.Destroy.Post
+      - Image.Destroy.Post
 ui:
   assets:
     /: .
   javascript:
+    - multiView-queue.js
     - multiView.js
   css:
     - multiView.css

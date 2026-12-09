@@ -1,6 +1,11 @@
 (function () {
     'use strict';
 
+    // The queue's logic that needs no page: tile keys, slots, the changes
+    // made to the stored queue, and its store (multiView-queue.js, which
+    // index.html loads first).
+    const Q = window.multiViewQueue;
+
     const STORAGE_KEY = 'stash-multiview-queue';
     // The Add panel's tile count (shared with the Stash side) and its last
     // choice. Their names are from when it was Roulette.
@@ -37,7 +42,7 @@
     // still this long, like a video player. Any movement restores them.
     const IDLE_HIDE_MS = 2500;
     // The most tiles on a wall: scenes, filter slots and clips together.
-    const MAX_TILES = 16;
+    const MAX_TILES = Q.MAX_TILES;
     // Auto Next's choices, in seconds of play (0: off).
     const AUTO_CHOICES = [0, 30, 60, 120, 300];
 
@@ -110,39 +115,22 @@
     const seekBases = new Map(); // id ��' seconds already consumed before current src load
     const filterBackedCells = new Map(); // resolved sceneId ��' original filter item
 
-    // Image clips. A queued image is {type: 'image', id, filter}. Its filter
-    // (performer 0) matches no scene, so a client that doesn't know image
-    // entries (an older player, the iOS app) resolves the slot to nothing
-    // rather than to a random scene. Its tile is keyed `image:<id>`, which no
-    // scene id can be.
-    const IMAGE_KEY_PREFIX = 'image:';
-    const isImageItem = it => !!it && typeof it === 'object' && it.type === 'image' && it.id != null;
-    const isImageKey = id => typeof id === 'string' && id.startsWith(IMAGE_KEY_PREFIX);
-    const imageKey = imageId => IMAGE_KEY_PREFIX + imageId;
-    const imageIdOf = key => key.slice(IMAGE_KEY_PREFIX.length);
-    // The tile key of a queue item that always shows the same thing (a scene
-    // or an image), or null for a filter slot.
-    const fixedKeyOf = item => typeof item === 'string' ? item : (isImageItem(item) ? imageKey(String(item.id)) : null);
-
-    // The same scene on more than one tile (a loop on each, say): the stored
-    // queue holds its id once for each, and each tile gets a key of its own,
-    // the id for the first and `<id>~<n>` after it, which no scene id can be.
-    // sceneOf gives the scene (or image, or nothing) behind any key, and
-    // onWall says whether a scene is on any tile.
-    const sceneOf = key => String(key).replace(/~\d+$/, '');
-    const copyKey = (id, n) => n > 1 ? `${id}~${n}` : String(id);
+    // Tile keys (multiView-queue.js says what each is): an image clip's tile
+    // is `image:<id>`, a scene's tile after its first `<id>~<n>`, and
+    // sceneOf gives the scene (or image, or nothing) behind any key.
+    // sameFilter says whether two slots follow the same filter, and onWall
+    // whether a scene is on any tile.
+    const { isImageKey, imageIdOf, sceneOf, copyKey, isNoneKey, sameFilter } = Q;
     const onWall = scene => queue.some(k => sceneOf(k) === String(scene));
 
     // A source that finds nothing keeps its tile, dark, with the reason
     // (buildNothingCell), instead of leaving the wall. Its key is `none:<n>`,
     // which no scene id can be, and filterBackedCells maps it to its slot as
     // for any following tile, so ⏭, Next all, Remove and swaps work on it.
-    const NONE_KEY_PREFIX = 'none:';
-    const isNoneKey = id => typeof id === 'string' && id.startsWith(NONE_KEY_PREFIX);
     const nothingWhy = new Map();   // none key -> 'none' (no match), 'taken' (all on the wall), 'failed'
     let noneSeq = 0;
     function newNoneKey(why) {
-        const key = NONE_KEY_PREFIX + (++noneSeq);
+        const key = Q.NONE_KEY_PREFIX + (++noneSeq);
         nothingWhy.set(key, why);
         return key;
     }
@@ -239,96 +227,39 @@
 
     // �"?�"? Queue �"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?�"?
 
-    // A queue edited by hand can hold a null: it is skipped.
-    const withoutNulls = q => Array.isArray(q) ? q.filter(it => it != null) : q;
-
-    function getQueue() {
-        try { return withoutNulls(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')); }
-        catch { return []; }
-    }
-
-    function saveQueue(q) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(q));
-    }
-
     // ── Shared queue source of truth: Stash plugin config ────────────
-    // The queue is shared with the Stash scene-list plugin, binge web,
-    // binge-iOS, and multiview-ios. Config is authoritative; localStorage
-    // is a local cache. The player seeds the cache from config on load,
-    // polls it, and writes its own changes (remove tile / Add) back
-    // to config via read-modify-write so it never clobbers a concurrent
-    // change from another client.
-    async function fetchConfigQueue() {
-        const r = await fetch('/graphql', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ query: '{ configuration { plugins } }' })
+    // Config is authoritative and localStorage a local cache (createStore in
+    // multiView-queue.js). The player seeds the cache from config on load,
+    // polls it, and sends each change of its own to the plugin's backend,
+    // which makes it on the stored queue in one request, so it never
+    // clobbers a concurrent change from another client. A failed read is
+    // never taken for an empty queue: nothing is written on top of it, and
+    // the cache stays.
+    const store = Q.createStore({
+        ...Q.configIO((url, init) => fetch(url, init)),
+        cache: {
+            get: () => localStorage.getItem(STORAGE_KEY),
+            set: text => localStorage.setItem(STORAGE_KEY, text),
+        },
+    });
+    const getQueue = store.cached;
+    const saveQueue = store.saveCached;
+    // The stored queue, read now. Throws when the read failed.
+    const fetchConfigQueue = store.read;
+    // Change `c` (applyChange in multiView-queue.js) made to the stored
+    // queue. `onWritten(hit, after)` runs once it is written, before the
+    // status comes back (Undo waits on that): `hit` is what it did, `after`
+    // the stored queue it left, as JSON. Gives 'written', 'skipped' (it
+    // didn't apply there) or 'failed'.
+    function changeQueue(c, onWritten) {
+        return store.change(c).then(r => {
+            if (r.status === 'written' && onWritten) onWritten(r.hit, JSON.stringify(r.items));
+            return r.status;
         });
-        const j = await r.json();
-        const plugins = j?.data?.configuration?.plugins;
-        // A failed read must not look like an empty queue: callers write
-        // their change on top of it (wiping the queue) or render it (an
-        // empty wall). Throw so they keep the cache and skip the write.
-        if (!r.ok || j?.errors?.length || !plugins) throw new Error('multiView: config read failed');
-        const raw = plugins.multiView?.queue;
-        try { const a = JSON.parse(raw || '[]'); return Array.isArray(a) ? withoutNulls(a) : []; }
-        catch { return []; }
     }
-
-    // Throws when Stash refused the write, so no caller takes it as done.
-    async function writeConfigQueue(q) {
-        const r = await fetch('/graphql', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                query: 'mutation($input: Map!) { configurePlugin(plugin_id: "multiView", input: $input) }',
-                variables: { input: { queue: JSON.stringify(q) } }
-            })
-        });
-        const j = await r.json().catch(() => null);
-        if (!r.ok || !j || j.errors?.length) throw new Error('multiView: config write failed');
-    }
-
-    // Number of in-flight config writes — the poll skips while > 0 so it
-    // can't seed the cache from a not-yet-committed config and revert our
-    // own just-made change. `configWritesBegun` counts every one ever
-    // started, so a poll whose read was already out when one began drops
-    // what it read: that can be the queue from before the change.
-    let pendingConfigWrites = 0;
-    let configWritesBegun = 0;
-
-    // Read-modify-write the live config queue (one pass: read fresh, apply
-    // mutator, write — so a concurrent add elsewhere is preserved). Also
-    // mirrors the result into the local cache.
-    // Returns 'written', 'skipped' (the mutator returned null) or 'failed'.
-    async function mutateConfigQueue(mutator) {
-        pendingConfigWrites++;
-        configWritesBegun++;
-        try {
-            let items;
-            try { items = await fetchConfigQueue(); }
-            catch { return 'failed'; }
-            const next = mutator(items.slice());
-            if (next === null) { saveQueue(items); return 'skipped'; }
-            try { await writeConfigQueue(next); } catch { return 'failed'; }
-            saveQueue(next);
-            return 'written';
-        } finally { pendingConfigWrites--; }
-    }
-
-    // Seed/refresh the local cache from config. Returns true if the cache
-    // changed (so the caller can re-resolve + re-render the wall).
-    async function seedCacheFromConfig() {
-        const begun = configWritesBegun;
-        try {
-            const q = await fetchConfigQueue();
-            if (configWritesBegun !== begun || pendingConfigWrites > 0) return false;
-            const next = JSON.stringify(q);
-            if (next !== localStorage.getItem(STORAGE_KEY)) {
-                localStorage.setItem(STORAGE_KEY, next);
-                return true;
-            }
-        } catch { /* offline — keep cache */ }
-        return false;
-    }
+    // True if the cache changed (so the caller can re-resolve + re-render
+    // the wall).
+    const seedCacheFromConfig = store.seed;
 
     // Re-resolve the wall from the current cache (shared by the storage
     // event + the config poll). Preserves currently-playing filter slots.
@@ -817,132 +748,20 @@
 
     async function resolveQueue(rawQueue) {
         filterBackedCells.clear();
-        const seen = new Map();
-        const out = rawQueue.map(item => {
-            if (typeof item !== 'string') return fixedKeyOf(item);
-            const n = (seen.get(item) || 0) + 1;
-            seen.set(item, n);
-            return copyKey(item, n);
-        });
-        const slots = rawQueue.map((item, i) => fixedKeyOf(item) !== null ? -1 : i).filter(i => i >= 0);
+        const { out, slots } = Q.planResolve(rawQueue);
         await fillFilterSlots(rawQueue, slots, out, filterBackedCells);
         return out.filter(Boolean);
     }
 
     // Like resolveQueue but reuses currently-playing IDs for existing filter slots
-    // so adding a scene from Stash doesn't interrupt videos already playing.
+    // so adding a scene from Stash doesn't interrupt videos already playing
+    // (Q.planPreserving).
     async function resolveQueuePreserving(rawQueue) {
-        // The pools go in wall order, so the n-th slot with a filter keeps
-        // the n-th tile showing it, and render(), which never moves a tile,
-        // agrees with `queue`. filterBackedCells' own order drifts: a tile
-        // that moves on goes to its end, and a swap leaves it alone.
-        const available = new Map();
-        for (const id of new Set(queue)) {
-            const item = filterBackedCells.get(id);
-            if (!item) continue;
-            const key = slotKey(item);
-            if (!available.has(key)) available.set(key, []);
-            available.get(key).push(id);
-        }
-        const newFilterBackedCells = new Map();
-        const out = rawQueue.map(fixedKeyOf);
-        // A scene on more than one tile: its tiles keep their keys in wall
-        // order, as moving tiles do, and a new one gets a key no tile has
-        // (so it is never taken for another's tile).
-        const kept = new Map();
-        for (const id of queue) {
-            if (typeof id !== 'string' || isImageKey(id) || isNoneKey(id) || filterBackedCells.has(id)) continue;
-            const s = sceneOf(id);
-            if (!kept.has(s)) kept.set(s, []);
-            kept.get(s).push(id);
-        }
-        const used = new Set(queue);
-        // Kept elsewhere (another tab or device): a tile following a source
-        // and showing the scene turns in place, and no slot takes it after.
-        const turned = new Set();
-        rawQueue.forEach((item, i) => {
-            if (typeof item !== 'string') return;
-            const pool = kept.get(item);
-            if (pool?.length) { out[i] = pool.shift(); return; }
-            const moving = queue.find(k => filterBackedCells.has(k) && !turned.has(k) && sceneOf(k) === item);
-            if (moving) { out[i] = moving; turned.add(moving); return; }
-            let n = 1;
-            while (used.has(copyKey(item, n))) n++;
-            out[i] = copyKey(item, n);
-            used.add(out[i]);
-        });
-        for (const pool of available.values()) {
-            for (let j = pool.length - 1; j >= 0; j--) if (turned.has(pool[j])) pool.splice(j, 1);
-        }
-        const slots = [];
-        rawQueue.forEach((item, i) => {
-            if (fixedKeyOf(item) !== null) return;
-            const pool = available.get(slotKey(item));
-            if (pool && pool.length > 0) {
-                const id = pool.shift();
-                newFilterBackedCells.set(id, item);
-                out[i] = id;
-            } else {
-                slots.push(i);
-            }
-        });
-        await fillFilterSlots(rawQueue, slots, out, newFilterBackedCells);
+        const { out, slots, backing } = Q.planPreserving(rawQueue, queue, filterBackedCells);
+        await fillFilterSlots(rawQueue, slots, out, backing);
         filterBackedCells.clear();
-        for (const [k, v] of newFilterBackedCells) filterBackedCells.set(k, v);
+        for (const [k, v] of backing) filterBackedCells.set(k, v);
         return out.filter(Boolean);
-    }
-
-    // Which of its scene's tiles that stay this one is, in wall order, from 0.
-    function copyRankOf(id) {
-        const s = sceneOf(id);
-        let n = 0;
-        for (const k of queue) {
-            if (k === id) return n;
-            if (typeof k === 'string' && !filterBackedCells.has(k) && sceneOf(k) === s) n++;
-        }
-        return 0;
-    }
-
-    // Same slot? Compared by slotKey, as resolveQueuePreserving does.
-    function sameFilter(a, b) {
-        return !!a && !!b && slotKey(a) === slotKey(b);
-    }
-
-    // What makes two slots the same: the filter. `roll`, which 3.16 wrote on
-    // Roulette's slots, is still read but means nothing: those tiles label
-    // as any other with the same filter.
-    function slotKey(item) {
-        return JSON.stringify(item.filter || {});
-    }
-
-    // Where a cell's slot sits in a raw queue (the local cache or config).
-    // A scene id matches by value. A filter-backed cell matches the n-th
-    // slot with its filter, n being its rank among the cells sharing that
-    // filter: identical slots are interchangeable, but their order is the
-    // grid's order. The cell's own index in `queue` is no use here: filter
-    // slots that resolved to nothing are dropped from `queue`, and Add
-    // adds cells before the cache catches up, so the two drift apart.
-    // A scene on more than one tile is matched the same way: the n-th
-    // stored copy for its n-th tile that stays (copyRankOf).
-    function slotIndexFor(items, id, filterItem, rank) {
-        if (!filterItem) {
-            const scene = sceneOf(id);
-            let seen = 0, last = -1;
-            for (let i = 0; i < items.length; i++) {
-                if (fixedKeyOf(items[i]) !== scene) continue;
-                if (seen === rank) return i;
-                seen++; last = i;
-            }
-            return last;
-        }
-        let seen = 0, last = -1;
-        for (let i = 0; i < items.length; i++) {
-            const it = items[i];
-            if (typeof it !== 'object' || it === null || isImageItem(it) || !sameFilter(it, filterItem)) continue;
-            if (seen === rank) return i;
-            seen++; last = i;
-        }
-        return last;   // fewer such slots than expected (queue changed): drop the last
     }
 
     // ── What a moving tile follows ──────────────────────────────────────
@@ -1261,17 +1080,20 @@
     const PREV_TITLE = 'Back to the start';
     const PREV_TITLE_FOLLOWS = 'Back to the start, or in the first 3 seconds, the scene before';
 
-    // Undo's own write: `restore(items)` goes in only while the stored queue
-    // is `after` (JSON), the queue the action wrote. `wrote` is the action's
-    // write, which may still be on its way. Null: go on and undo the wall.
-    // That includes an action that stored nothing (its slot wasn't in the
-    // stored queue): there is nothing to put back there, only on the wall.
+    // Undo's own write: `restore(items)` of `after` (JSON), the queue the
+    // action wrote, goes in only while the stored queue is still that.
+    // `wrote` is the action's write, which may still be on its way. Null: go
+    // on and undo the wall. That includes an action that stored nothing (its
+    // slot wasn't in the stored queue): there is nothing to put back there,
+    // only on the wall.
     async function undoStored(wrote, getAfter, restore) {
         const st = await wrote;
         if (st === 'skipped') return null;
         if (st !== 'written') return UNDO_FAILED;
         const after = getAfter();
-        const res = await mutateConfigQueue(items => JSON.stringify(items) === after ? restore(items) : null);
+        const items = after === null ? null : restore(JSON.parse(after));
+        if (!items) return UNDO_CHANGED;
+        const res = await changeQueue({ op: 'replace', expect: after, items });
         return res === 'written' ? null : res === 'failed' ? UNDO_FAILED : UNDO_CHANGED;
     }
 
@@ -1279,10 +1101,8 @@
         id = String(id);
         const idx = queue.indexOf(id);
         if (idx === -1) return;
-        const filterItem = filterBackedCells.get(id);
-        const rank = filterItem
-            ? queue.slice(0, idx).filter(q => sameFilter(filterBackedCells.get(q), filterItem)).length
-            : copyRankOf(id);
+        const ref = slotRefOf(id);
+        const { filterItem } = ref;
         const hadSound = unmutedIds.has(id);
         const hadLoop = filterItem ? null : getLoop(id);
         // Where it was in the scene: a transcoded tile's clock counts from
@@ -1293,19 +1113,11 @@
         tileHistory.delete(id);
         queue.splice(idx, 1);
         const raw = getQueue();
-        const r = slotIndexFor(raw, id, filterItem, rank);
-        if (r >= 0) { raw.splice(r, 1); saveQueue(raw); }
-        // Persist the removal to config (RMW) so other clients see it,
-        // locating the slot the same way in the live config.
+        if (Q.removeSlot(raw, ref)) saveQueue(raw);
+        // The removal stored too, so other clients see it, the slot found
+        // the same way in the stored queue.
         let removed = null, after = null;
-        const wrote = mutateConfigQueue(items => {
-            const k = slotIndexFor(items, id, filterItem, rank);
-            if (k < 0) return null;
-            removed = { at: k, entry: items[k] };
-            items.splice(k, 1);
-            after = JSON.stringify(items);
-            return items;
-        });
+        const wrote = changeQueue({ op: 'removeSlot', ref }, (hit, json) => { removed = hit; after = json; });
         unmutedIds.delete(String(id));
         filterBackedCells.delete(String(id));
         disconnectAudio(id);
@@ -1577,17 +1389,13 @@
     // Clear the wall: every tile goes, with Undo while the wall stays empty.
     async function clearWall() {
         let cleared = null;
-        const res = await mutateConfigQueue(items => {
-            if (!items.length) return null;
-            cleared = items;
-            return [];
-        });
+        const res = await changeQueue({ op: 'clear' }, hit => { cleared = hit.cleared; });
         if (res === 'failed') { alert('Stash did not answer, so the wall was not cleared.'); return; }
         if (res !== 'written' || !cleared) return;
         resyncFromCache();
         const n = cleared.length;
         showUndo(`Cleared the wall: ${n} tile${n === 1 ? '' : 's'}.`, async () => {
-            const back = await mutateConfigQueue(items => items.length ? null : cleared);
+            const back = await changeQueue({ op: 'replace', expect: '[]', items: cleared });
             if (back === 'failed') return UNDO_FAILED;
             if (back !== 'written') return UNDO_CHANGED;
             resyncFromCache();
@@ -1597,12 +1405,7 @@
 
     // A tile's slot in a stored queue, as removeScene finds it.
     function slotRefOf(id) {
-        const filterItem = filterBackedCells.get(id);
-        const idx = queue.indexOf(id);
-        const rank = filterItem
-            ? queue.slice(0, idx).filter(q => sameFilter(filterBackedCells.get(q), filterItem)).length
-            : copyRankOf(id);
-        return { id, filterItem, rank };
+        return Q.slotRef(queue, filterBackedCells, id);
     }
 
     function swapTiles(cellA, cellB) {
@@ -1612,15 +1415,6 @@
         // Both stored slots are found before anything moves.
         const a = slotRefOf(idA), b = slotRefOf(idB);
         let swapped = null, after = null;   // where config's slots were, and what it became
-        const swapStored = items => {
-            const ka = slotIndexFor(items, a.id, a.filterItem, a.rank);
-            const kb = slotIndexFor(items, b.id, b.filterItem, b.rank);
-            if (ka < 0 || kb < 0 || ka === kb) return null;
-            [items[ka], items[kb]] = [items[kb], items[ka]];
-            swapped = [ka, kb];
-            after = JSON.stringify(items);
-            return items;
-        };
         swapCells(cellA, cellB);
         // Two tiles of one filter have identical slots, and two tiles of one
         // scene the same id: the stored queue stays as it is, and `queue`
@@ -1629,10 +1423,9 @@
         const stored = !twins && !sameFilter(a.filterItem, b.filterItem);
         let wrote = null;
         if (stored) {
-            const raw = swapStored(getQueue());
-            if (raw) saveQueue(raw);
-            swapped = after = null;
-            wrote = mutateConfigQueue(swapStored);
+            const raw = getQueue();
+            if (Q.swapSlots(raw, a, b)) saveQueue(raw);
+            wrote = changeQueue({ op: 'swapSlots', a, b }, (hit, json) => { swapped = hit; after = json; });
         }
         // A tile is its slot, not its scene: a moving tile that moves on (Auto
         // Next, Next all) is still the same tile, in the same place.
@@ -1658,7 +1451,7 @@
                 if (!inPlace()) {
                     // The wall changed while Undo was on its way: the stored
                     // queue goes back to the swap, to match the wall.
-                    if (undone) await mutateConfigQueue(items => JSON.stringify(items) === undone ? flip(items) : null);
+                    if (undone) await changeQueue({ op: 'replace', expect: undone, items: flip(JSON.parse(undone)) });
                     return WALL_CHANGED;
                 }
             }
@@ -4602,20 +4395,11 @@
     // Write `entry` over the tile's slot, in the cache now and in config.
     // Gives the write, and where it went and what was there, for Undo.
     function rewriteSlot(id, entry) {
-        const ref = slotRefOf(id);
         const done = { at: -1, was: null, after: null };
-        const change = items => {
-            const k = slotIndexFor(items, ref.id, ref.filterItem, ref.rank);
-            if (k < 0) return null;
-            done.at = k;
-            done.was = items[k];
-            items[k] = entry;
-            done.after = JSON.stringify(items);
-            return items;
-        };
-        const raw = change(getQueue());
-        if (raw) saveQueue(raw);
-        done.wrote = mutateConfigQueue(change);
+        const c = { op: 'writeSlot', ref: slotRefOf(id), entry };
+        const raw = getQueue();
+        if (Q.applyChange(raw, c)) saveQueue(raw);
+        done.wrote = changeQueue(c, (hit, json) => { done.at = hit.at; done.was = hit.was; done.after = json; });
         return done;
     }
 
@@ -4735,22 +4519,12 @@
         if (idx < 0 || !video || isImageKey(id) || isNoneKey(id)) return 'The wall changed meanwhile. Try again.';
         const scene = sceneOf(id);
         const follows = filterBackedCells.get(id) || null;
-        const ref = slotRefOf(id);
         const done = { at: -1, was: null, after: null };
-        const change = items => {
-            if (items.length >= MAX_TILES) return null;
-            const k = slotIndexFor(items, ref.id, ref.filterItem, ref.rank);
-            if (k < 0) return null;
-            done.at = k;
-            done.was = items[k];
-            items.splice(k, 1, scene, scene);
-            done.after = JSON.stringify(items);
-            return items;
-        };
-        const raw = change(getQueue());
-        if (!raw) return 'The wall changed meanwhile. Try again.';
+        const c = { op: 'copySlot', ref: slotRefOf(id), scene };
+        const raw = getQueue();
+        if (!Q.applyChange(raw, c)) return 'The wall changed meanwhile. Try again.';
         saveQueue(raw);
-        const wrote = mutateConfigQueue(change);
+        const wrote = changeQueue(c, (hit, json) => { done.at = hit.at; done.was = hit.was; done.after = json; });
         const playedTo = from ?? effectivePlayhead(video, id);
         const length = sceneDuration(id, video);
         let n = 1;
@@ -4807,20 +4581,12 @@
         if (!pick) return kind === 'like' ? NO_SIMILAR : `No scenes of ${entity.name} that aren't on the wall already.`;
         const idx = queue.indexOf(id);
         if (idx < 0 || onWall(pick)) return 'The wall changed meanwhile. Try again.';
-        const ref = slotRefOf(id);
         const done = { at: -1, after: null };
-        const change = items => {
-            if (items.length >= MAX_TILES) return null;
-            const k = slotIndexFor(items, ref.id, ref.filterItem, ref.rank);
-            done.at = k < 0 ? items.length : k + 1;
-            items.splice(done.at, 0, { type: 'filter', filter: { ...item.filter } });
-            done.after = JSON.stringify(items);
-            return items;
-        };
-        const raw = change(getQueue());
-        if (!raw) return WALL_FULL;
+        const c = { op: 'insertAfterSlot', ref: slotRefOf(id), entry: { type: 'filter', filter: { ...item.filter } } };
+        const raw = getQueue();
+        if (!Q.applyChange(raw, c)) return WALL_FULL;
         saveQueue(raw);
-        const wrote = mutateConfigQueue(change);
+        const wrote = changeQueue(c, (hit, json) => { done.at = hit.at; done.after = json; });
         queue.splice(idx + 1, 0, pick);
         filterBackedCells.set(pick, item);
         await loadSceneMeta([pick]);
@@ -6601,11 +6367,11 @@
     // tracks the live queue without churning playback. Skips while our own
     // write is in flight so it can't revert it.
     setInterval(async () => {
-        if (document.visibilityState !== 'visible' || pendingConfigWrites > 0) return;
+        if (document.visibilityState !== 'visible' || store.busy()) return;
         if (await seedCacheFromConfig()) resyncFromCache();
     }, 5000);
     document.addEventListener('visibilitychange', async () => {
-        if (document.visibilityState !== 'visible' || pendingConfigWrites > 0) return;
+        if (document.visibilityState !== 'visible' || store.busy()) return;
         if (await seedCacheFromConfig()) resyncFromCache();
     });
 
@@ -6703,21 +6469,14 @@
         const ids = found.filter(id => !onWall(id));
         if (!ids.length) return noScenesWhy(item);
         const done = { at: -1, k: 0, after: null };
-        const change = items => {
-            const k = Math.min(ids.length, MAX_TILES - items.length);
-            if (k <= 0) return null;
-            done.at = items.length;
-            done.k = k;
-            for (let i = 0; i < k; i++) items.push(cloneItem(item));
-            done.after = JSON.stringify(items);
-            return items;
-        };
+        const c = { op: 'appendSlots', count: ids.length, entry: cloneItem(item) };
         const cacheBefore = getQueue();
-        const raw = change(getQueue());
-        if (!raw) return WALL_FULL_ADD;
-        const added = ids.slice(0, done.k);
+        const raw = getQueue();
+        const here = Q.applyChange(raw, c);
+        if (!here) return WALL_FULL_ADD;
+        const added = ids.slice(0, here.k);
         saveQueue(raw);
-        const wrote = mutateConfigQueue(change);
+        const wrote = changeQueue(c, (hit, json) => { done.at = hit.at; done.k = hit.k; done.after = json; });
         queue = [...queue, ...added];
         for (const id of added) filterBackedCells.set(id, item);
         await loadSceneMeta(added);
@@ -6759,23 +6518,12 @@
         }
         if (!pairs.length) return 'The wall changed meanwhile. Try again.';
         // Their stored slots, every one found before any is written over.
-        const refs = pairs.map(p => slotRefOf(p.old));
         const done = { was: [], after: null };
-        const change = items => {
-            done.was = [];
-            for (const r of refs) {
-                const k = slotIndexFor(items, r.id, r.filterItem, r.rank);
-                if (k >= 0 && !done.was.some(([j]) => j === k)) done.was.push([k, items[k]]);
-            }
-            if (!done.was.length) return null;
-            for (const [k] of done.was) items[k] = cloneItem(item);
-            done.after = JSON.stringify(items);
-            return items;
-        };
+        const c = { op: 'writeSlots', refs: pairs.map(p => slotRefOf(p.old)), entry: cloneItem(item) };
         const cacheBefore = getQueue();
-        const raw = change(getQueue());
-        if (raw) saveQueue(raw);
-        const wrote = mutateConfigQueue(change);
+        const raw = getQueue();
+        if (Q.applyChange(raw, c)) saveQueue(raw);
+        const wrote = changeQueue(c, (hit, json) => { done.was = hit; done.after = json; });
         for (const p of pairs) {
             retile(p.old, p.neu, false);
             filterBackedCells.set(p.neu, item);
