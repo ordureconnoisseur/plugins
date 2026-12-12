@@ -5,13 +5,13 @@
    themes retint multiview automatically without explicit integration.
 
    Themes that want to fully reskin (chrome bg, borders) override the
-   multiview-namespaced vars directly. Pure dark fallback values match
-   what multiview shipped before token introduction — vanilla Stash
-   sees zero visual change. */
+   multiview-namespaced vars directly. With no theme the accent is
+   Multiview's purple (Refract's and the app's #a855f7; orange until
+   3.19.1). */
 :root {
-    --mv-accent:        var(--accent, #f97316);
-    --mv-accent-hover:  var(--accent-bright, #ea6c0a);
-    --mv-accent-tint:   var(--accent-tint, rgba(249, 115, 22, 0.2));
+    --mv-accent:        var(--accent, #a855f7);
+    --mv-accent-hover:  var(--accent-bright, #c084fc);
+    --mv-accent-tint:   var(--accent-tint, rgba(168, 85, 247, 0.12));
     --mv-chrome-bg:     #1a1a1a;
     --mv-border:        #333;
     --mv-overlay-bg:    rgba(0, 0, 0, 0.65);

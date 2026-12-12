@@ -1866,12 +1866,13 @@
         { id: 'seekForward',    label: 'Seek forward (hovered)',  run: e => nudgeHovered(e, 1) },
         { id: 'rotateHover',    label: 'Rotate (hovered)',        run: e => turnCell(hoveredCell(e), 1, false) },
         { id: 'flipHover',      label: 'Flip (hovered)',          run: e => turnCell(hoveredCell(e), 0, true) },
+        { id: 'bigHover',       label: 'Big (hovered)',           run: e => { const c = hoveredCell(e); if (c?.dataset.sceneId) toggleBig(c.dataset.sceneId); } },
         { id: 'fullscreen',     label: 'Toggle Full Screen',      run: () => toggleFullscreen() },
         { id: 'roulette',       label: 'Open the Add panel',      run: () => openMenuPanel() },
         { id: 'shuffle',        label: 'Next all',                run: () => shuffleWall() },
         { id: 'nextSimilar',    label: 'Next, a similar scene (hovered)', run: e => { const c = hoveredCell(e); if (c?.dataset.sceneId) nextSimilar(c.dataset.sceneId); } },
     ];
-    const DEFAULT_KEYBINDS = { playPauseHover: '', muteHover: 'Mouse1', oHover: '', loopSetA: 'a', loopSetB: 'b', loopClear: 'l', seekBack: 'ArrowLeft', seekForward: 'ArrowRight', rotateHover: 'r', flipHover: '', fullscreen: 'f', roulette: '', shuffle: '', nextSimilar: 'n' };
+    const DEFAULT_KEYBINDS = { playPauseHover: '', muteHover: 'Mouse1', oHover: '', loopSetA: 'a', loopSetB: 'b', loopClear: 'l', seekBack: 'ArrowLeft', seekForward: 'ArrowRight', rotateHover: 'r', flipHover: '', bigHover: '', fullscreen: 'f', roulette: '', shuffle: '', nextSimilar: 'n' };
     // Targets where a non-left button keeps its native meaning, so a mouse
     // shortcut must NOT fire over them: links (middle-click opens a new tab) and
     // the settings/menu/volume panels (which contain their own controls). NOTE:

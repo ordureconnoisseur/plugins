@@ -59,7 +59,7 @@ On every page the panel also lists what is on the wall, each tile with a button 
 
 ### + on Cards
 
-Turn on **+ on cards** in the Multiview panel and each scene card gets a **+** button: press it to put that scene on the wall, and again to take it off. It turns orange with a ✓ while the scene is on the wall. On image pages, **image clips** get it too (see [Image Clips](#image-clips)). The switch is remembered in your browser.
+Turn on **+ on cards** in the Multiview panel and each scene card gets a **+** button: press it to put that scene on the wall, and again to take it off. It turns the accent colour (purple, or your theme's) with a ✓ while the scene is on the wall. On image pages, **image clips** get it too (see [Image Clips](#image-clips)). The switch is remembered in your browser.
 
 ### Moving Tiles
 
@@ -146,7 +146,7 @@ The wall is shared across tabs: a change on one shows on the others at once.
 | `←` / `→` keys | Step the tile under the cursor back / forward |
 | `R` key | Rotate the tile under the cursor |
 
-The tile with active audio is highlighted with an orange outline.
+The tile with active audio is highlighted with an outline in the accent colour.
 
 ### On a Phone
 

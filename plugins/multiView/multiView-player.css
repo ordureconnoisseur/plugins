@@ -4,12 +4,13 @@
    here so any host-provided overrides via window.parent CSS (or future
    Refract iframe injection) flow into the player consistently.
 
-   Vanilla install: every var resolves to its hardcoded fallback (the
-   exact values multiview shipped before token introduction). */
+   Vanilla install: every var resolves to its fallback: Multiview's
+   purple accent (#a855f7, Refract's and the app's; orange until 3.19.1)
+   and Refract's frosted look. */
 :root {
-    --mv-accent:           var(--accent, #f97316);
-    --mv-accent-hover:     var(--accent-bright, #ea6c0a);
-    --mv-accent-tint:      var(--accent-tint, rgba(249, 115, 22, 0.2));
+    --mv-accent:           var(--accent, #a855f7);
+    --mv-accent-hover:     var(--accent-bright, #c084fc);
+    --mv-accent-tint:      var(--accent-tint, rgba(168, 85, 247, 0.12));
     --mv-bg:               #0a0a0a;
     --mv-cell-bg:          #111;
     --mv-chrome-bg:        #1a1a1a;
@@ -18,6 +19,27 @@
     --mv-text:             #e0e0e0;
     --mv-text-muted:       #888;
     --mv-overlay-bg:       rgba(0, 0, 0, 0.65);
+    --mv-accent-rgb:       var(--accent-rgb, 168, 85, 247);
+
+    /* Refract's look, for every install (decided 2026-12-12: "make
+       multiview use the refract appearance all the time"). One frosted
+       material for every panel: Settings, Add, a tile's menu, Auto. The
+       blur is written out (Refract's --glass-blur-2xl-sat rung): the
+       player is its own page and Refract's tokens don't reach it. */
+    --mv-glass-bar:        rgba(20, 20, 24, 0.78);
+    --mv-glass-bar-blur:   blur(24px) saturate(140%);
+    --mv-panel-bg:         rgba(28, 28, 32, 0.62);
+    --mv-panel-blur:       blur(32px) saturate(140%);
+    --mv-panel-border:     rgba(255, 255, 255, 0.14);
+    --mv-panel-line:       rgba(255, 255, 255, 0.08);
+    --mv-panel-shadow:
+        0 0 60px rgba(var(--mv-accent-rgb), 0.22),
+        0 0 0 1px rgba(var(--mv-accent-rgb), 0.08),
+        0 16px 48px rgba(0, 0, 0, 0.60);
+    /* On: a top-bar button whose panel is open, or whose mode is on. */
+    --mv-on-shadow:
+        0 0 14px rgba(var(--mv-accent-rgb), 0.40),
+        0 0 0 1px rgba(var(--mv-accent-rgb), 0.18) inset;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -38,8 +60,10 @@ html, body {
     left: 0;
     right: 0;
     height: 44px;
-    background: var(--mv-cell-bg);
-    border-bottom: 1px solid var(--mv-border-subtle);
+    background: var(--mv-glass-bar);
+    -webkit-backdrop-filter: var(--mv-glass-bar-blur);
+    backdrop-filter: var(--mv-glass-bar-blur);
+    border-bottom: 1px solid var(--mv-panel-line);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -51,30 +75,30 @@ html, body {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #aaa;
+    color: rgba(255, 255, 255, 0.70);
     text-decoration: none;
     font-size: 13px;
     padding: 4px 8px;
-    border-radius: 5px;
+    border-radius: 6px;
     transition: color 0.15s, background 0.15s;
     white-space: nowrap;
 }
 
-#mv-back-btn:hover { color: #fff; background: var(--mv-border-subtle); }
+#mv-back-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
 
 #mv-back-btn svg { width: 12px; height: 12px; }
 
 .mv-topbar-sep {
     width: 1px;
     height: 20px;
-    background: var(--mv-border);
+    background: rgba(255, 255, 255, 0.10);
     flex-shrink: 0;
 }
 
 #mv-title {
     font-size: 13px;
     font-weight: 600;
-    color: #ddd;
+    color: rgba(255, 255, 255, 0.92);
     flex: 1;
     min-width: 0;
     white-space: nowrap;
@@ -102,28 +126,43 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #1e1e1e;
-    border: 1px solid var(--mv-border);
-    border-radius: 5px;
-    color: var(--mv-text-muted);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 6px;
+    color: rgba(255, 255, 255, 0.65);
     width: 30px;
     height: 30px;
     cursor: pointer;
-    transition: background 0.15s, color 0.15s;
+    transition: background 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
     flex-shrink: 0;
 }
 
-.mv-topbar-icon-btn:hover { background: #2a2a2a; color: #ccc; }
-.mv-topbar-icon-btn.active { background: #1a3a1a; border-color: #4a4; color: #6d6; }
-.mv-topbar-icon-btn.active:hover { background: #1f451f; color: #8e8; }
+.mv-topbar-icon-btn:hover { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.18); color: #fff; }
+/* On: full screen, Auto running, or its panel open (Settings, Add). */
+.mv-topbar-icon-btn.active,
+#mv-auto-btn.is-on,
+body:has(#mv-settings-modal) #mv-settings-btn,
+body:has(#mv-menu-panel) #mv-roulette-btn {
+    background: var(--mv-accent-tint);
+    border-color: rgba(var(--mv-accent-rgb), 0.45);
+    color: var(--mv-accent);
+    box-shadow: var(--mv-on-shadow);
+}
+.mv-topbar-icon-btn.active:hover,
+#mv-auto-btn.is-on:hover,
+body:has(#mv-settings-modal) #mv-settings-btn:hover,
+body:has(#mv-menu-panel) #mv-roulette-btn:hover {
+    background: rgba(var(--mv-accent-rgb), 0.22);
+    border-color: rgba(var(--mv-accent-rgb), 0.55);
+}
 .mv-topbar-icon-btn svg { width: 13px; height: 13px; }
 .mv-topbar-icon-btn:disabled { opacity: 0.35; cursor: default; }
-.mv-topbar-icon-btn:disabled:hover { background: #1e1e1e; color: var(--mv-text-muted); }
+.mv-topbar-icon-btn:disabled:hover { background: rgba(255, 255, 255, 0.04); color: rgba(255, 255, 255, 0.65); }
 
 /* Greyed: a button that can't act here. Unlike :disabled it still shows
    its tooltip and, pressed, its reason (showHint). */
 .mv-topbar-icon-btn.mv-off { opacity: 0.35; cursor: default; }
-.mv-topbar-icon-btn.mv-off:hover { background: #1e1e1e; color: var(--mv-text-muted); }
+.mv-topbar-icon-btn.mv-off:hover { background: rgba(255, 255, 255, 0.04); color: rgba(255, 255, 255, 0.65); }
 .mv-cell-skip-btn.mv-off { opacity: 0.35; cursor: default; }
 .mv-cell-skip-btn.mv-off:hover { background: var(--mv-overlay-bg); transform: none; }
 
@@ -145,7 +184,6 @@ html, body {
 /* Auto: always says its state, "Auto off" or "Auto 1m". */
 #mv-auto-btn { width: auto; min-width: 30px; padding: 0 8px; }
 #mv-auto-btn svg { display: none; }
-#mv-auto-btn.is-on { background: #2a2a2a; border-color: rgba(255, 255, 255, 0.4); color: #fff; }
 .mv-auto-btn-text { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* + Add: says its word, as Auto does. */
@@ -161,10 +199,12 @@ html, body {
     gap: 1px;
     min-width: 150px;
     padding: 6px;
-    background: var(--mv-chrome-bg);
-    border: 1px solid var(--mv-border);
-    border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    background: var(--mv-panel-bg);
+    -webkit-backdrop-filter: var(--mv-panel-blur);
+    backdrop-filter: var(--mv-panel-blur);
+    border: 1px solid var(--mv-panel-border);
+    border-radius: 14px;
+    box-shadow: var(--mv-panel-shadow);
 }
 .mv-auto-menu-head {
     padding: 4px 8px 6px;
@@ -590,11 +630,12 @@ body.mv-swapping * { cursor: grabbing !important; user-select: none; }
     flex-direction: column;
     gap: 2px;
     padding: 8px;
-    background: rgba(20, 20, 20, 0.97);
-    border: 1px solid #444;
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-    backdrop-filter: blur(6px);
+    background: var(--mv-panel-bg);
+    border: 1px solid var(--mv-panel-border);
+    border-radius: 14px;
+    box-shadow: var(--mv-panel-shadow);
+    -webkit-backdrop-filter: var(--mv-panel-blur);
+    backdrop-filter: var(--mv-panel-blur);
 }
 /* A long list scrolls the menu; nothing in it squeezes to fit. */
 #mv-cell-menu > * { flex-shrink: 0; }
@@ -609,7 +650,6 @@ body.mv-swapping * { cursor: grabbing !important; user-select: none; }
     border: none;
     border-radius: 0;
     box-shadow: none;
-    background: rgba(14, 14, 14, 0.9);
 }
 .mv-cm-in-tile > :nth-child(2) { padding-right: 30px; }
 .mv-cm-close {
@@ -1253,8 +1293,10 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
     display: flex;
     flex-direction: column;
     gap: 2px;
-    background: var(--mv-chrome-bg);
-    border: 1px solid var(--mv-border);
+    background: var(--mv-panel-bg);
+    -webkit-backdrop-filter: var(--mv-panel-blur);
+    backdrop-filter: var(--mv-panel-blur);
+    border: 1px solid var(--mv-panel-border);
     border-width: 1px 0 0;
 }
 #mv-menu-panel.mv-sheet { padding: 0 0 env(safe-area-inset-bottom); }
@@ -1444,18 +1486,22 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
 #mv-settings-modal {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: rgba(8, 8, 10, 0.45);
     z-index: 200;
     display: flex;
     align-items: center;
     justify-content: center;
-    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
 }
 
 .mv-settings-card {
-    background: var(--mv-chrome-bg);
-    border: 1px solid var(--mv-border);
-    border-radius: 10px;
+    background: var(--mv-panel-bg);
+    -webkit-backdrop-filter: var(--mv-panel-blur);
+    backdrop-filter: var(--mv-panel-blur);
+    border: 1px solid var(--mv-panel-border);
+    border-radius: 14px;
+    box-shadow: var(--mv-panel-shadow);
     width: 340px;
     max-width: calc(100vw - 32px);
     overflow: hidden;
@@ -1466,13 +1512,14 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
     align-items: center;
     justify-content: space-between;
     padding: 14px 16px;
-    border-bottom: 1px solid #2a2a2a;
+    border-bottom: 1px solid var(--mv-panel-line);
 }
 
 .mv-settings-title {
     font-size: 14px;
     font-weight: 600;
-    color: #eee;
+    color: rgba(255, 255, 255, 0.92);
+    letter-spacing: 0.01em;
 }
 
 .mv-settings-close {
@@ -1481,15 +1528,15 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
     justify-content: center;
     background: none;
     border: none;
-    color: #666;
+    color: rgba(255, 255, 255, 0.55);
     cursor: pointer;
     width: 24px;
     height: 24px;
-    border-radius: 4px;
+    border-radius: 5px;
     transition: color 0.15s, background 0.15s;
 }
 
-.mv-settings-close:hover { color: #fff; background: var(--mv-border); }
+.mv-settings-close:hover { color: #fff; background: rgba(255, 255, 255, 0.10); }
 .mv-settings-close svg { width: 12px; height: 12px; }
 
 .mv-settings-dp-row {
@@ -1498,7 +1545,7 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
     justify-content: space-between;
     gap: 16px;
     padding: 14px 16px;
-    border-bottom: 1px solid #2a2a2a;
+    border-bottom: 1px solid var(--mv-panel-line);
 }
 
 .mv-settings-dp-text {
@@ -1510,42 +1557,66 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
 .mv-settings-dp-label {
     font-size: 13px;
     font-weight: 500;
-    color: #ddd;
+    color: rgba(255, 255, 255, 0.85);
 }
 
 .mv-settings-dp-desc {
     font-size: 11px;
-    color: #666;
+    color: rgba(255, 255, 255, 0.50);
     line-height: 1.4;
 }
 
+/* Refract's switch: a gradient track, a glassy thumb that turns the accent
+   when on. No blur of its own: it sits on the frosted card. */
 .mv-toggle {
     width: 36px;
     height: 20px;
     appearance: none;
     -webkit-appearance: none;
-    background: var(--mv-border);
-    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+        0 4px 12px rgba(0, 0, 0, 0.28);
     cursor: pointer;
     flex-shrink: 0;
     position: relative;
-    transition: background 0.2s;
+    transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
 .mv-toggle::after {
     content: '';
     position: absolute;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: var(--mv-text-muted);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(220, 224, 232, 0.82) 100%);
+    box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.35),
+        0 0 0 1px rgba(255, 255, 255, 0.40) inset;
     top: 2px;
     left: 2px;
-    transition: left 0.2s, background 0.2s;
+    transition: left 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
 }
 
-.mv-toggle:checked { background: var(--mv-accent); }
-.mv-toggle:checked::after { left: 18px; background: #fff; }
+.mv-toggle:checked {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.10) 100%);
+    border-color: rgba(255, 255, 255, 0.32);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 0 14px rgba(var(--mv-accent-rgb), 0.42),
+        0 0 0 1px rgba(var(--mv-accent-rgb), 0.22);
+}
+.mv-toggle:checked::after {
+    left: 19px;
+    background: linear-gradient(180deg, var(--mv-accent-hover) 0%, var(--mv-accent) 100%);
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.35),
+        0 0 10px rgba(var(--mv-accent-rgb), 0.50),
+        0 0 0 1px rgba(255, 255, 255, 0.35) inset;
+}
 
 /* Greyed-out settings row (e.g. invert-direction while seek is off) */
 .mv-settings-disabled { opacity: 0.4; }
@@ -1623,7 +1694,7 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
 .mv-settings-section-heading {
     font-size: 11px;
     font-weight: 600;
-    color: #666;
+    color: rgba(255, 255, 255, 0.50);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     margin-bottom: 2px;
@@ -1637,22 +1708,24 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
 
 .mv-settings-qual-row label {
     font-size: 12px;
-    color: #bbb;
+    color: rgba(255, 255, 255, 0.78);
 }
 
 .mv-quality-select {
-    background: #252525;
-    border: 1px solid #3a3a3a;
-    border-radius: 5px;
-    color: #ccc;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    color: rgba(255, 255, 255, 0.88);
     font-size: 12px;
-    padding: 4px 8px;
+    padding: 5px 10px;
     cursor: pointer;
     outline: none;
-    transition: border-color 0.15s;
+    transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.mv-quality-select:hover { border-color: #555; }
+.mv-quality-select:hover { border-color: rgba(var(--mv-accent-rgb), 0.45); }
+.mv-quality-select:focus { border-color: var(--mv-accent); box-shadow: 0 0 0 2px rgba(var(--mv-accent-rgb), 0.18); }
+.mv-quality-select option { background: #1c1c20; }
 .mv-quality-select:disabled { opacity: 0.4; cursor: default; }
 .mv-quality-select option:disabled { color: #666; }
 
@@ -1734,13 +1807,15 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
     top: 52px;
     right: 8px;
     z-index: 200;
-    background: var(--mv-chrome-bg);
-    border: 1px solid var(--mv-border);
-    border-radius: 10px;
+    background: var(--mv-panel-bg);
+    -webkit-backdrop-filter: var(--mv-panel-blur);
+    backdrop-filter: var(--mv-panel-blur);
+    border: 1px solid var(--mv-panel-border);
+    border-radius: 14px;
     width: 300px;
     /* Not hidden: the Follow search's list hangs below a short panel. */
     overflow: visible;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    box-shadow: var(--mv-panel-shadow);
 }
 
 .mv-menu-section {
@@ -1753,7 +1828,7 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
 .mv-menu-heading {
     font-size: 11px;
     font-weight: 600;
-    color: #666;
+    color: rgba(255, 255, 255, 0.50);
     text-transform: uppercase;
     letter-spacing: 0.06em;
 }
@@ -1768,10 +1843,11 @@ body.mv-touch.mv-focus:has(.mv-controls-on, > .mv-sheet) #mv-topbar { opacity: 1
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 0.15s;
+    box-shadow: 0 0 14px rgba(var(--mv-accent-rgb), 0.30);
+    transition: background 0.15s, box-shadow 0.15s;
 }
 
-.mv-menu-roll-btn:hover { background: var(--mv-accent-hover); }
+.mv-menu-roll-btn:hover { background: var(--mv-accent-hover); box-shadow: 0 0 20px rgba(var(--mv-accent-rgb), 0.45); }
 .mv-menu-roll-btn:disabled { opacity: 0.4; cursor: default; }
 .mv-menu-roll-btn:disabled:hover { background: var(--mv-accent); }
 
