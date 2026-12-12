@@ -4,7 +4,7 @@ A dark, frosted-glass theme for [Stash](https://github.com/stashapp/stash). Refr
 
 ![The scene list cycling through Refract's eight accent colours](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-accents.gif)
 
-**Version 1.27.0** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
+**Version 1.27.1** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
 
 Screenshots come from a real library with every picture blurred; the group page is from a test library.
 
@@ -167,10 +167,12 @@ Below 5.0 a card has no tier. Silver to Legendary add a slow sheen, Diamond adds
 **Settings > Interface > Refract > Card customiser** puts everything that changes how cards look around a live preview card.
 
 - Click any part of the preview to change it. On a scene card, the rating, tier ribbon, studio logo, duration and performers can each be shown or hidden, and the top corners can swap sides. A row of looks gives you ready-made layouts.
+- **Scene code** (off to start with) shows a scene's code, such as a release number, before the title, beside the counts or in place of the title. Scenes without a code show nothing extra.
 - On a performer card, choose which stat pills sit on the front and on the back (rating, age, height, career, O count, scenes and more; the back can also show images, galleries, groups and tags), and a look for the back: Dossier, Gallery or Mirror.
 - **Performer card style** and **Scene card style**: Refract or Classic.
 - **Rating flourish**: Extravagant or Minimal.
 - **Performer popover**: what hovering a performer on a scene card shows, their name or their card.
+- **Image card title**: Shown or Hidden. The title under each picture in image lists and galleries (a picture with no title shows its file name there).
 - **Rating system**: Decimal or Stars. This is Stash's own setting, so it changes ratings everywhere.
 - **Shuffle** swaps the preview to a different scene and performer, and **Plain card** shows the worst case: no studio, no rating, an unrated performer.
 - **Reset card customiser** puts every card setting back to how Refract ships it.
