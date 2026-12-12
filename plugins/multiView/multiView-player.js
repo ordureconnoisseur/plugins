@@ -102,6 +102,8 @@
     const ICON_LOOP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="M0 224c0 17.7 14.3 32 32 32s32-14.3 32-32c0-53 43-96 96-96H320v32c0 12.9 7.8 24.6 19.8 29.6s25.7 2.2 34.9-6.9l64-64c12.5-12.5 12.5-32.8 0-45.3l-64-64c-9.2-9.2-22.9-11.9-34.9-6.9S320 19.1 320 32V64H160C71.6 64 0 135.6 0 224zm512 64c0-17.7-14.3-32-32-32s-32 14.3-32 32c0 53-43 96-96 96H192V352c0-12.9-7.8-24.6-19.8-29.6s-25.7-2.2-34.9 6.9l-64 64c-12.5 12.5-12.5 32.8 0 45.3l64 64c9.2 9.2 22.9 11.9 34.9 6.9s19.8-16.6 19.8-29.6V448H352c88.4 0 160-71.6 160-160z"/></svg>`;
     const ICON_ROTATE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>`;
     const ICON_MORE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`;
+    // Big: corners out.
+    const ICON_BIG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
     const ICON_KEEP = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></svg>`;
     const ICON_SIMILAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>`;
     const ICON_PLUS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
@@ -1154,6 +1156,17 @@
     // with a long press and then carries it, so a tap or a swipe is never a
     // drag. Controls, links, the seekbar and the volume popup keep their own
     // presses.
+    // A double-click on a tile (not on its controls): Big, or back. With a
+    // mouse only: on a touch screen a tap shows the tile's controls, and Big
+    // is in its menu.
+    document.addEventListener('dblclick', e => {
+        const cell = e.target.closest?.('#mv-grid > .mv-cell');
+        if (!cell || isTouchUi() || e.target.closest(SWAP_EXCLUDE)) return;
+        e.preventDefault();
+        window.getSelection?.()?.removeAllRanges();
+        toggleBig(cell.dataset.sceneId);
+    });
+
     const SWAP_DRAG_PX = 8;
     const LONG_PRESS_MS = 450;
     const LONG_PRESS_SLOP_PX = 10;
@@ -1494,6 +1507,7 @@
     // sound, its place and its history go with it. `forward`: it moved on,
     // so `oldId` joins its history. Else it went back to its newest one.
     function retile(oldId, newId, forward) {
+        if (bigKey === oldId) bigKey = newId;   // saved at the next layout
         const item = filterBackedCells.get(oldId);
         filterBackedCells.delete(oldId);
         if (item) filterBackedCells.set(newId, item);
@@ -2696,18 +2710,21 @@
     async function incrementO(id) {
         if (scenes[id]?.noFile) return;
         const image = isImageKey(id);
-        const field = image ? 'imageIncrementO' : 'sceneIncrementO';
+        // A scene's O is sceneAddO (Stash deprecates sceneIncrementO); a
+        // clip's is still a plain counter.
+        const field = image ? 'imageIncrementO' : 'sceneAddO';
         try {
             const res = await fetch('/graphql', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    query: `mutation IncrementO($id: ID!) { ${field}(id: $id) }`,
+                    query: `mutation IncrementO($id: ID!) { ${field}(id: $id)${image ? '' : ' { count }'} }`,
                     variables: { id: image ? imageIdOf(id) : sceneOf(id) }
                 })
             });
             const data = await res.json();
-            const newCount = data?.data?.[field];
+            const got = data?.data?.[field];
+            const newCount = image ? got : got?.count;
             if (newCount != null && scenes[id]) {
                 scenes[id].oCount = newCount;
                 for (const c of cellsOfScene(sceneOf(id))) {
@@ -4033,6 +4050,62 @@
     // loops: a sideways video stays sideways. r is quarter turns clockwise,
     // f a left-right mirror as seen on screen. A tile at a quarter turn is
     // laid out with its picture's sides swapped (cellAspect).
+    // ── Big: one tile shown big ─────────────────────────────────────────
+    // One tile at most. It gets a place of its own shape, as big as the wall
+    // allows, and shows its whole picture (subtitles too); the others are
+    // laid out round it (computeWallLayout's `big`). It belongs to the tile,
+    // so it stays big as the tile moves on (retile). Double-click the tile,
+    // or Big in its menu; the same again puts it back. Remembered in this
+    // browser, as the wall's other looks are: the tile's key, and for one
+    // that follows a source its slot (the filter, and which of the tiles
+    // following it), as such a tile gets another scene on a reload.
+    const BIG_KEY = 'stash-multiview-big';
+    let bigKey = null, bigReload = null;
+    try {
+        const b = JSON.parse(localStorage.getItem(BIG_KEY) || 'null');
+        if (b && b.key) { bigKey = String(b.key); bigReload = b; }
+    } catch { /* none */ }
+    const followsJSON = id => JSON.stringify(filterBackedCells.get(id)?.filter ?? null);
+    function saveBig() {
+        let text = null;
+        if (bigKey) {
+            const at = queue.indexOf(bigKey);
+            const filter = filterBackedCells.has(bigKey) ? followsJSON(bigKey) : null;
+            const rank = filter ? queue.slice(0, at).filter(k => followsJSON(k) === filter).length : null;
+            text = JSON.stringify(filter ? { key: bigKey, filter, rank } : { key: bigKey });
+        }
+        if (text === localStorage.getItem(BIG_KEY)) return;
+        if (text) localStorage.setItem(BIG_KEY, text); else localStorage.removeItem(BIG_KEY);
+    }
+    // The big tile, checked at each layout: gone from the wall (taken off
+    // here or elsewhere), none is big. Just after a reload, a following
+    // tile is found by its slot; the wall may still be filling, so it is
+    // looked for a while.
+    function settleBig() {
+        if (bigKey && !queue.includes(bigKey)) {
+            const b = bigReload;
+            const k = b?.filter ? queue.filter(id => followsJSON(id) === b.filter)[b.rank] : undefined;
+            if (k) bigKey = k;
+            else if (!b || performance.now() > 20000) bigKey = null;
+            else return;
+        }
+        bigReload = null;
+        saveBig();
+    }
+    function setBig(key) {
+        bigKey = key || null;
+        bigReload = null;
+        // The tiles glide to their new places: the wall answers the click.
+        const grid = document.getElementById('mv-grid');
+        grid?.classList.add('mv-relayout');
+        clearTimeout(setBig.timer);
+        setBig.timer = setTimeout(() => grid?.classList.remove('mv-relayout'), 400);
+        applyJustifiedLayout();
+        const menu = document.getElementById('mv-cell-menu');
+        menu?.querySelector('.mv-cm-big')?.classList.toggle('is-active', !!bigKey && menu.dataset.sceneId === bigKey);
+    }
+    const toggleBig = id => setBig(bigKey === id ? null : id);
+
     const TURNS_KEY = 'stash-multiview-turns';
     const TURNS_MAX_ENTRIES = 500;
     let turnMap = null;
@@ -4244,7 +4317,10 @@
         const flipBtn = rowBtn('mv-cm-flip', ICON_FLIP, 'Flip', () => turnCell(cellFor(id), 0, true));
         rotateBtn.classList.toggle('is-active', turn.r !== 0);
         flipBtn.classList.toggle('is-active', turn.f);
-        turnRow.append(rotateBtn, flipBtn);
+        const bigBtn = rowBtn('mv-cm-big', ICON_BIG, 'Big', () => toggleBig(id));
+        bigBtn.title = 'This tile as big as the wall allows, its whole picture showing. Double-clicking a tile does it too.';
+        bigBtn.classList.toggle('is-active', bigKey === id);
+        turnRow.append(rotateBtn, flipBtn, bigBtn);
         const heading = document.createElement('div');
         heading.className = 'mv-cm-heading';
         heading.textContent = 'More of';
@@ -4735,15 +4811,91 @@
     // pairs the older banded layout made), so landscapes can stack beside
     // portraits. Returns one rect per aspect, in container pixels.
     //
+    // `big` (optional, one flag per tile; the first one set counts): that tile
+    // gets a place of its own shape, so its whole picture shows (subtitles
+    // too), as big as it can be on the left, along the top or in the top-left
+    // corner, and the others are laid out as usual in the room left round it.
+    //
     // Self-contained on purpose: the TV wall (multiview-ios wall/player-lib.mjs)
     // lifts this one function out of this file by name.
-    function computeWallLayout(aspectRatios, containerWidth, containerHeight, gap) {
+    function computeWallLayout(aspectRatios, containerWidth, containerHeight, gap, big) {
         const n = aspectRatios.length;
         const W = containerWidth, H = containerHeight;
         if (n === 0 || !(W > 0) || !(H > 0)) return [];
         const STEP = H / 200, MAXB = 500;           // totals up to 2.5 screens; beyond, one last step
         const real = aspectRatios.map(a => (a > 0 && isFinite(a) ? a : 16 / 9));
         const share = W * H / n, lnShare = Math.log(share);
+        const bi = big ? big.findIndex(Boolean) : -1;
+        if (bi >= 0 && n > 1) {
+            const placed = bigWall();
+            if (placed) return placed;
+        }
+
+        // The forms a big tile can take, each tried with the others laid out
+        // round it. Its whole picture, as big as its shape allows up to
+        // three quarters of the width or the height, comes first; the
+        // others' worst crop chooses between forms of about the same size;
+        // and it should be at least half as big again as any other.
+        function bigWall() {
+            const a = Math.min(2.5, Math.max(0.4, real[bi]));
+            const rest = real.map((_, i) => i).filter(i => i !== bi), k = rest.length;
+            const CAP = 0.75;
+            const forms = [];
+            const bw = Math.round(Math.min(a * H, CAP * W));   // full height, as wide as its picture
+            forms.push([[0, 0, bw, H], [[rest, bw + gap, 0, W - bw - gap, H]]]);
+            const bh = Math.round(Math.min(W / a, CAP * H));   // full width, as tall as its picture
+            forms.push([[0, 0, W, bh], [[rest, 0, bh + gap, W, H - bh - gap]]]);
+            // In a corner at its picture's shape, three quarters or two
+            // thirds of the height, an L round it.
+            if (k >= 2) for (const f of [3 / 4, 2 / 3]) {
+                let ch = Math.round(H * f), cw = Math.round(a * ch);
+                if (cw > CAP * W) { cw = Math.round(CAP * W); ch = Math.round(cw / a); }
+                const sideArea = (W - cw) * ch, underArea = W * (H - ch);
+                const m0 = Math.round(k * sideArea / (sideArea + underArea));
+                for (let m = Math.max(1, m0 - 2); m <= Math.min(k - 1, m0 + 2); m++) {
+                    forms.push([[0, 0, cw, ch], [[rest.slice(0, m), cw + gap, 0, W - cw - gap, ch], [rest.slice(m), 0, ch + gap, W, H - ch - gap]]]);
+                }
+            }
+            // Its picture's area in a place (whole, so bars don't count).
+            const pictureIn = (w, h) => (w / h > a ? h * h * a : w * w / a);
+            const shownOf = (r, a) => { const b = r.width / r.height; return Math.min(a, b) / Math.max(a, b); };
+            let bestRects = null, bestScore = -Infinity;
+            for (const [[x, y, w, h], regions] of forms) {
+                if (!(w > 0 && h > 0) || regions.some(([, , , rw, rh]) => !(rw > 0 && rh > 0))) continue;
+                const rects = new Array(n);
+                rects[bi] = { left: x, top: y, width: w, height: h };
+                for (const [ids, rx, ry, rw, rh] of regions) {
+                    const sub = computeWallLayout(ids.map(i => real[i]), rw, rh, gap);
+                    ids.forEach((id, q) => { const r = sub[q]; rects[id] = { left: rx + r.left, top: ry + r.top, width: r.width, height: r.height }; });
+                }
+                let least = 1, biggest = 0;
+                for (const i of rest) {
+                    const r = rects[i];
+                    least = Math.min(least, r.width > 0 && r.height > 0 ? shownOf(r, real[i]) : 0);
+                    biggest = Math.max(biggest, r.width * r.height);
+                }
+                // Room its picture doesn't fill would be black round it.
+                const pic = pictureIn(w, h);
+                const s = (3 * pic - (w * h - pic)) / (W * H) + least - (pic < 1.5 * biggest ? 0.5 : 0);
+                if (s > bestScore + 1e-9) { bestScore = s; bestRects = rects; }
+            }
+            // With few others, one can get more room than the big tile: it
+            // shrinks to its own shape at two thirds of the big tile's size,
+            // centred in its place (black round it), so the big one stays biggest.
+            if (bestRects) {
+                const cap = pictureIn(bestRects[bi].width, bestRects[bi].height) / 1.5;
+                for (const i of rest) {
+                    const r = bestRects[i], ai = Math.min(2.5, Math.max(0.4, real[i]));
+                    if (!(r.width * r.height > cap)) continue;
+                    let w = Math.sqrt(cap * ai), h = w / ai;
+                    if (w > r.width) { w = r.width; h = w / ai; }
+                    if (h > r.height) { h = r.height; w = h * ai; }
+                    const nw = Math.round(w), nh = Math.round(h);
+                    bestRects[i] = { left: r.left + Math.round((r.width - nw) / 2), top: r.top + Math.round((r.height - nh) / 2), width: nw, height: nh };
+                }
+            }
+            return bestRects;
+        }
 
         const orders = [real.map((_, i) => i)];
         const paired = [];
@@ -4909,7 +5061,10 @@
         if (containerWidth === 0 || containerHeight === 0) return;
         const GAP = 3;
         const aspectRatios = cells.map(cell => cellAspect(cell) ?? 16 / 9);
-        const positions = computeWallLayout(aspectRatios, containerWidth, containerHeight, GAP);
+        settleBig();
+        const big = cells.map(cell => !!bigKey && cell.dataset.sceneId === bigKey);
+        cells.forEach((cell, i) => cell.classList.toggle('mv-cell--big', big[i]));
+        const positions = computeWallLayout(aspectRatios, containerWidth, containerHeight, GAP, big);
         cells.forEach((cell, i) => {
             const p = positions[i];
             if (!p) return;

@@ -2006,6 +2006,19 @@ body.mv-focus .mv-cell video,
 body.mv-focus .mv-cell-img {
     object-fit: cover;
 }
+/* The big tile (Big in its menu, or a double-click) shows its whole
+   picture: its place has its shape, so any bars are thin. */
+body.mv-focus .mv-cell--big video,
+body.mv-focus .mv-cell--big .mv-cell-img {
+    object-fit: contain;
+}
+/* Big turned on or off: the tiles glide to their new places. */
+body.mv-focus #mv-grid.mv-relayout > .mv-cell {
+    transition: left 0.25s ease, top 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    body.mv-focus #mv-grid.mv-relayout > .mv-cell { transition: none; }
+}
 body.mv-focus .mv-seekbar {
     display: none;
 }
