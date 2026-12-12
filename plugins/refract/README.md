@@ -4,7 +4,7 @@ A dark, frosted-glass theme for [Stash](https://github.com/stashapp/stash). Refr
 
 ![The scene list cycling through Refract's eight accent colours](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-accents.gif)
 
-**Version 1.26.0** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
+**Version 1.27.0** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
 
 Screenshots come from a real library with every picture blurred; the group page is from a test library.
 
@@ -53,9 +53,9 @@ On a computer, Refract draws the bar along the top itself (**Top bar**, on by de
 
 ![Refract's performer page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-performer-page.jpg)
 
-**Performer page.** The performer's own card sits at the top left and turns over to show its back. Beside it: name, aliases, favourite heart, the rating tier and rating, their ranking among your rated performers (or Ascension's rank, if you use it), and a grid of facts (gender, age, country, hair and eye colour, height and the rest). Details run the full width of the page. An **Edit Tags** tab lets you pick the performer's tags from a list grouped by parent tag, with a search. **Edit** hands over to Stash's own form and comes back when you close it.
+**Performer page.** The performer's own card sits at the top left and turns over to show its back. Beside it: name, aliases, favourite heart, the rating tier and rating, their ranking among your rated performers (or Ascension's rank, if you use it), and a grid of facts (gender, age, country, hair and eye colour, height and the rest). Details run the full width of the page. An **Edit Tags** tab lets you pick the performer's tags from a list grouped by parent tag, with a search. **Edit** opens Refract's edit page: the performer's card sits on the left and changes as you type, every field is in one sheet beside it, and Save sends only the fields you changed. **Fill from a stash-box or scraper** shows what a fill would change before anything is saved. Stash's own form is a link on the page, and the **Edit opens** setting makes Edit open Stash's form instead.
 
-**Card pictures.** Two tiles under the performer's card, **Front** and **Back**, on Refract's performer page and on Stash's. Front crops how the picture sits on the card without touching the performer's image, or replaces the image. Back picks the picture on the back of the card: your default, the front cropped on its own, one of their scenes or photos, a file or a link, cropped the same way. The frame shades what the card's banner and pills will cover, and the sheet warns you when a crop is too small to stay sharp. The choices are kept in the performer's custom fields (`refract_front` and `refract_back`).
+**Card pictures.** Two tiles under the performer's card, **Front** and **Back**, on Refract's edit page (on the performer page itself when Edit opens Stash's form) and on Stash's own performer page. Front crops how the picture sits on the card without touching the performer's image, or replaces the image. Back picks the picture on the back of the card: your default, the front cropped on its own, one of their scenes or photos, a file or a link, cropped the same way. The frame shades what the card's banner and pills will cover, and the sheet warns you when a crop is too small to stay sharp. The choices are kept in the performer's custom fields (`refract_front` and `refract_back`).
 
 ![Refract's studio page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-studio-page.jpg)
 
@@ -208,7 +208,7 @@ None of these are needed, but if you use them Refract makes room for them.
 - **Stash TV**: the scene page and scene list keep their place and your edits while it is installed.
 - **Stash Curator**: the rows it adds still show on the home page.
 - **Performers Toolkit**: its line under the name and its at-a-glance row show on Refract's performer page.
-- **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you press Edit.
+- **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you open Stash's form. For a performer that is **Use Stash's form instead** on Refract's edit page, or set **Edit opens** to Stash's form.
 - **Ascension**: its rank badge is restyled to sit on the card, and the performer page's ranking uses its rank. **Ascension match history** (on by default) shows its Match History and Past Matchups on the performer page; turn it off in Refract's settings and the page gets that room back. Ascension keeps recording matches either way.
 - **Performer Tags Overhaul**: its grouped tag panel shows on Refract's performer page in place of Refract's own tag row.
 - **Performer Tag Based Supporting Images**: its image column keeps its room on Stash's performer page (with Refract's performer page turned off), so nothing slides under it.
